@@ -1,0 +1,81 @@
+name: Verify Live Wills Creative Admin Login
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live-login:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check lockout status and verify credentials against the live Worker
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WC_ADMIN_EMAIL: ${{ secrets.WC_ADMIN_EMAIL }}
+          WC_ADMIN_PASSWORD: ${{ secrets.WC_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+          const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+          const email = process.env.WC_ADMIN_EMAIL;
+          const password = process.env.WC_ADMIN_PASSWORD;
+          const databaseId = '479ae154-37fa-4d27-b4b3-b8af3e5c12e1';
+
+          if (!accountId || !apiToken || !email || !password) {
+            throw new Error('A required GitHub Actions secret is missing. No login request was sent.');
+          }
+
+          const dbResponse = await fetch(
+            `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${apiToken}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                sql: 'SELECT COUNT(*) AS count FROM login_attempts WHERE lower(email)=lower(?) AND attempted_at>?',
+                params: [email, Math.floor(Date.now() / 1000) - 900]
+              })
+            }
+          );
+          const dbPayload = await dbResponse.json();
+          if (!dbResponse.ok || !dbPayload.success) {
+            throw new Error('Could not safely check the login lockout status. No login request was sent.');
+          }
+
+          const recentAttempts = Number(dbPayload.result?.[0]?.results?.[0]?.count);
+          if (!Number.isFinite(recentAttempts)) {
+            throw new Error('Could not read the login lockout status. No login request was sent.');
+          }
+          console.log(`Recent failed attempts for the configured admin email: ${recentAttempts}`);
+          if (recentAttempts >= 8) {
+            throw new Error('The account is currently at the login-attempt limit. No login request was sent.');
+          }
+
+          const response = await fetch('https://wills-creative.kiggunduwilliams.workers.dev/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password })
+          });
+
+          if (response.status === 200) {
+            console.log('Live Worker credential verification: PASS');
+            console.log('The live Worker accepted the GitHub Actions credentials. A short-lived test session was created but its cookie was not retained.');
+            return;
+          }
+
+          if (response.status === 401) {
+            console.log('Live Worker credential verification: FAIL (HTTP 401)');
+            throw new Error('The live Worker rejected the configured credentials. No credentials were changed.');
+          }
+          if (response.status === 429) {
+            throw new Error('The live Worker rate limit is active. No further login attempts should be made yet.');
+          }
+          throw new Error(`The live Worker returned HTTP ${response.status}. No credentials were changed.`);
+          NODE
