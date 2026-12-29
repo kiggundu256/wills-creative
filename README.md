@@ -1,55 +1,83 @@
 # Wills Creative
 
-Cinematic creative-agency website and private admin dashboard built with HTML, CSS, vanilla JavaScript, Node.js, Express and Cloudflare D1.
+A responsive creative-agency website and private administration dashboard built with HTML, CSS, vanilla JavaScript, Express on Cloudflare Workers, and Cloudflare D1.
 
-## Current implementation
+## Included
 
-- Public pages: Home, About, Services, Portfolio and Contact.
-- Responsive dark-cinematic visual system with champagne-gold accents and WILLS / CREATIVE wordmark.
-- Optional full-screen hero reel at `public/assets/wills-showreel.mp4`; the image poster remains visible until a video is added.
-- Portfolio category filters and database-backed published project loading.
-- Enquiry form with server-side validation and D1 persistence.
-- Private admin login, session handling, dashboard summary, project CRUD, service editing, enquiry status updates and website settings.
-- Cloudflare Workers Static Assets + Express API + D1.
+- Public Home, About, Services, Portfolio and Contact pages.
+- Responsive dark visual identity with champagne-gold accents.
+- Portfolio project loading, category filtering and safe image URL handling.
+- Enquiry form with server-side validation and D1-backed request throttling.
+- Private administrator login and eight-hour server-side sessions.
+- Dashboard for projects, services, enquiries and website settings.
+- D1 migrations, smoke tests and a GitHub Actions verification workflow.
 
-## Local setup
+## Stack and deployment model
 
-1. Install Node.js 22 or newer.
-2. Run `npm install`.
-3. Create a D1 database: `npx wrangler d1 create wills-creative-db`.
-4. Copy the generated database ID into `wrangler.jsonc` in place of `REPLACE_WITH_DATABASE_ID`.
-5. Apply the migration locally: `npm run db:local`.
-6. Generate a password hash with `node scripts/hash-password.mjs`.
-7. Create a local `.dev.vars` file containing `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `ADMIN_SETUP_TOKEN` (never commit it).
-8. Start `npm run dev`, then call `POST /api/admin/bootstrap` once with `Authorization: Bearer <ADMIN_SETUP_TOKEN>` to create the first administrator. Remove the setup token after provisioning.
-9. Run the website locally and test the public and admin flows.
+- **Hosting/runtime:** Cloudflare Workers.
+- **Static website:** Cloudflare Workers Static Assets served from `public/`.
+- **API:** Express 5 using Cloudflare's Node.js compatibility runtime.
+- **Database:** Cloudflare D1, bound to the Worker as `DB`.
+- **Build:** no frontend build step; Wrangler deploys the Worker and static assets.
 
-## Administrator provisioning
+## Local development
 
-The first administrator is provisioned through a one-time bootstrap endpoint. Set a long random `ADMIN_SETUP_TOKEN` secret alongside `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH`, apply the D1 migration, then send one authenticated POST to `/api/admin/bootstrap`. The endpoint refuses to run if an administrator already exists. Remove the setup-token secret immediately after successful provisioning. The password hash is generated locally and is never transmitted as a plaintext password.
+Requirements: Node.js 22 or newer and npm.
 
-## Password hash format
+1. Install dependencies: `npm install`.
+2. Configure the D1 binding with a real database ID in `wrangler.jsonc` (create the database in Cloudflare first; Wrangler local development uses a local copy of that binding).
+3. Create a local `.dev.vars` file (never commit it) with:
+   - `ADMIN_EMAIL`
+   - `ADMIN_PASSWORD_HASH`
+   - `ADMIN_SETUP_TOKEN`
+4. Apply migrations: `npm run db:local`.
+5. Start the Worker: `npm run dev`.
+6. Run tests: `npm test`.
 
-`ADMIN_PASSWORD_HASH` uses `pbkdf2-sha256$iterations$base64Salt$base64Hash` with at least 210,000 PBKDF2-SHA256 iterations. Generate it with a trusted local password-hashing script; never place a real password in source code or commit the hash.
+Generate a password hash with `node scripts/hash-password.mjs`. The script uses PBKDF2-SHA256; keep the generated hash private.
 
-## Production setup
+## Cloudflare setup
 
-- Create a D1 database and replace the placeholder database ID in `wrangler.jsonc`.
-- Apply `migrations/0001_initial.sql` to the remote database.
-- Provision the first administrator row securely and set `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` as Worker secrets.
-- Deploy with `npm run deploy` only after reviewing the Cloudflare account's current plan and usage limits.
+The repository intentionally does **not** contain a fabricated D1 database ID. Before deployment:
 
-## Media
+1. In the Cloudflare dashboard, create a D1 database named `wills-creative-db`.
+2. Copy its actual database ID into the `database_id` field in `wrangler.jsonc`. Keep the binding name as `DB`.
+3. Apply the complete migration history to the remote database with `npm run db:remote`.
+4. Configure Worker variables/secrets:
+   - `ADMIN_EMAIL`: the administrator email.
+   - `ADMIN_PASSWORD_HASH`: secret containing the generated password hash.
+   - `ADMIN_SETUP_TOKEN`: a long, random, temporary secret used only for first-time provisioning.
+5. Deploy with `npm run deploy`.
+6. Provision the first administrator once by sending an authenticated POST request to `/api/admin/bootstrap` with `Authorization: Bearer <ADMIN_SETUP_TOKEN>`.
+7. Immediately delete `ADMIN_SETUP_TOKEN` from Worker secrets after successful provisioning. Keep `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` configured.
+8. Test the public website, enquiry form and administrator login/dashboard.
 
-The portfolio editor currently accepts externally hosted image and video URLs. Do not upload large source videos to the Git repository. The hero reel is intentionally optional; add a licensed, optimized MP4 at `public/assets/wills-showreel.mp4` when ready.
+**Do not deploy before the real D1 ID is configured and migrations are applied.** The code cannot persist enquiries, settings, projects or administrator sessions without D1. Creating a database and deploying are separate steps; check the Cloudflare account's current plan and usage before running commands that create or deploy resources.
 
-## Important launch checklist
+## Security notes
 
-- Replace all temporary demo portfolio imagery with agency-owned or properly licensed work.
-- Add real contact details and social profiles in settings.
-- Configure and test administrator provisioning, login, session expiry and recovery.
-- Verify same-origin request checks and sign-in rate limiting in production.
-- Add an enquiry anti-spam/rate-limit policy before public launch.
-- Add image URL allowlisting / safe media handling and verify all embeds.
-- Review accessibility, metadata, privacy notice and enquiry retention policy.
-- Test all routes and D1 migrations against local and production environments.
+- Password hashes are never stored in source code.
+- Administrator sessions use an HttpOnly, Secure, SameSite=Lax cookie and server-side expiry.
+- Login throttling is tracked by email and client IP; public enquiry submissions are throttled by client IP.
+- Mutating API requests with a supplied Origin header are restricted to the request host.
+- Project and social media URLs are restricted to HTTPS before storage.
+- `.dev.vars`, environment files and generated local directories are excluded from Git.
+
+## Content still required before public launch
+
+- Add the agency's real email, phone, WhatsApp number, location and social profile URLs in dashboard settings.
+- Add agency-owned or properly licensed portfolio photographs and video links.
+- Add the optional showreel at `public/assets/wills-showreel.mp4` only when the file is ready; the homepage works without it.
+- Set the canonical website domain and generate a matching sitemap after the final domain is known. The repository deliberately omits the previous placeholder sitemap so search engines are not sent to a fake domain.
+- Publish a privacy notice explaining how enquiry details are used and retained.
+- Test administrator provisioning and all database-backed flows against the deployed Worker.
+
+## Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start local Wrangler development |
+| `npm run deploy` | Deploy the Worker and static assets |
+| `npm run db:local` | Apply pending D1 migrations locally |
+| `npm run db:remote` | Apply pending D1 migrations to remote D1 |
+| `npm test` | Run automated smoke tests |
