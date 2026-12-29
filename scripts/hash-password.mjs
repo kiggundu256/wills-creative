@@ -1,0 +1,12 @@
+import { randomBytes, pbkdf2 } from 'node:crypto';
+import { promisify } from 'node:util';
+import { createInterface } from 'node:readline/promises';
+import { stdin, stdout } from 'node:process';
+const rl=createInterface({input:stdin,output:stdout});
+const password=await rl.question('Choose a strong administrator password: ');
+rl.close();
+if(password.length<14) throw new Error('Use at least 14 characters.');
+const salt=randomBytes(16),iterations=310000;
+const derive=promisify(pbkdf2);
+const hash=await derive(password,salt,iterations,32,'sha256');
+console.log(`pbkdf2-sha256$${iterations}$${salt.toString('base64')}$${hash.toString('base64')}`);

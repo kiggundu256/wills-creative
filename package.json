@@ -1,0 +1,16 @@
+{
+  "name": "wills-creative",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Wills Creative agency website and administration dashboard",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 execute wills-creative-db --local --file=./migrations/0001_initial.sql",
+    "db:remote": "wrangler d1 execute wills-creative-db --remote --file=./migrations/0001_initial.sql",
+    "test": "node --test"
+  },
+  "dependencies": { "express": "^5.1.0" },
+  "devDependencies": { "wrangler": "^4.50.0" }
+}
