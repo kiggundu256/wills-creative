@@ -25,7 +25,7 @@ A responsive creative-agency website and private administration dashboard built 
 Requirements: Node.js 22 or newer and npm.
 
 1. Install dependencies: `npm install`.
-2. Create a local D1 database: `npx wrangler d1 create wills-creative-db --local` (if your Wrangler version does not support local database creation, run the app with the remote database binding after creating the Cloudflare D1 database).
+2. Configure the D1 binding with a real database ID in `wrangler.jsonc` (create the database in Cloudflare first; Wrangler local development uses a local copy of that binding).
 3. Create a local `.dev.vars` file (never commit it) with:
    - `ADMIN_EMAIL`
    - `ADMIN_PASSWORD_HASH`
@@ -68,7 +68,7 @@ The repository intentionally does **not** contain a fabricated D1 database ID. B
 - Add the agency's real email, phone, WhatsApp number, location and social profile URLs in dashboard settings.
 - Add agency-owned or properly licensed portfolio photographs and video links.
 - Add the optional showreel at `public/assets/wills-showreel.mp4` only when the file is ready; the homepage works without it.
-- Set the canonical website domain and generate a matching sitemap after the final domain is known.
+- Set the canonical website domain and generate a matching sitemap after the final domain is known. The repository deliberately omits the previous placeholder sitemap so search engines are not sent to a fake domain.
 - Publish a privacy notice explaining how enquiry details are used and retained.
 - Test administrator provisioning and all database-backed flows against the deployed Worker.
 
