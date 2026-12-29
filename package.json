@@ -7,10 +7,17 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:local": "wrangler d1 execute wills-creative-db --local --file=./migrations/0001_initial.sql",
-    "db:remote": "wrangler d1 execute wills-creative-db --remote --file=./migrations/0001_initial.sql",
+    "db:local": "wrangler d1 migrations apply wills-creative-db --local",
+    "db:remote": "wrangler d1 migrations apply wills-creative-db --remote",
     "test": "node --test"
   },
-  "dependencies": { "express": "^5.1.0" },
-  "devDependencies": { "wrangler": "^4.50.0" }
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }
