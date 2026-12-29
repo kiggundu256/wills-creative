@@ -20,6 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
+          async function main() {
           const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
           const apiToken = process.env.CLOUDFLARE_API_TOKEN;
           const email = process.env.WC_ADMIN_EMAIL;
@@ -78,4 +79,6 @@ jobs:
             throw new Error('The live Worker rate limit is active. No further login attempts should be made yet.');
           }
           throw new Error(`The live Worker returned HTTP ${response.status}. No credentials were changed.`);
+          }
+          main().catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
