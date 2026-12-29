@@ -9,7 +9,8 @@
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply wills-creative-db --local",
     "db:remote": "wrangler d1 migrations apply wills-creative-db --remote",
-    "test": "node --test"
+    "test": "node --test",
+    "predeploy": "node scripts/check-deploy-config.mjs"
   },
   "dependencies": {
     "express": "^5.1.0"
