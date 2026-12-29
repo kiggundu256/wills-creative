@@ -97,22 +97,14 @@ jobs:
             );
           ' | npx wrangler secret put ADMIN_PASSWORD_HASH --name wills-creative
 
-      - name: Create a one-time setup token
-        id: setup-token
+      - name: Create a one-time setup token and provision the first administrator
         shell: bash
         run: |
           set -euo pipefail
           TOKEN="$(node --input-type=module -e 'import { randomBytes } from "node:crypto"; process.stdout.write(randomBytes(32).toString("base64url"))')"
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | npx wrangler secret put ADMIN_SETUP_TOKEN --name wills-creative
-          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
-
-      - name: Provision the first administrator
-        shell: bash
-        env:
-          WC_SETUP_TOKEN: ${{ steps.setup-token.outputs.token }}
-        run: |
-          node --input-type=module <<'NODE'
+          WC_SETUP_TOKEN="$TOKEN" node --input-type=module <<'NODE'
           const token = process.env.WC_SETUP_TOKEN;
           const endpoint = 'https://wills-creative.kiggunduwilliams.workers.dev/api/admin/bootstrap';
           let lastStatus = 0;
