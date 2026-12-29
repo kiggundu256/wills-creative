@@ -1,6 +1,9 @@
 name: Verify
 
 on:
+  push:
+    branches:
+      - fix/cloudflare-deployment-readiness
   pull_request:
   workflow_dispatch:
 
