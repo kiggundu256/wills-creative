@@ -132,9 +132,9 @@ jobs:
               throw new Error('The database already contains an administrator. No second account was created.');
             }
             if (response.status === 403) {
-              throw new Error('Cloudflare did not accept the setup token. Check the Worker secret configuration.');
-            }
-            await new Promise(resolve => setTimeout(resolve, 3000));
+                throw new Error('Cloudflare did not accept the setup token. Check the Worker secret configuration.');
+                   }
+             await new Promise(resolve => setTimeout(resolve, 5000));
           }
           throw new Error(`Administrator provisioning did not complete. Last HTTP status: ${lastStatus}. The setup token must be removed from Worker secrets if provisioning failed.`);
           NODE
