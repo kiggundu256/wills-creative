@@ -3,17 +3,21 @@
   "name": "wills-creative",
   "main": "src/index.js",
   "compatibility_date": "2026-12-28",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": [
+      "/api/*"
+    ]
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "wills-creative-db",
-      "database_id": "REPLACE_WITH_DATABASE_ID",
+      "database_id": "479ae154-37fa-4d27-b4b3-b8af3e5c12e1",
       "migrations_dir": "migrations"
     }
   ]
