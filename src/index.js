@@ -60,6 +60,12 @@ async function passwordMatches(password, encoded) {
 }
 const slugify = value => String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 const text = (value, max = 2000) => String(value ?? '').trim().slice(0, max);
+const safeHttpsUrl = value => {
+  const candidate = text(value, 1000);
+  if (!candidate) return '';
+  try { const url = new URL(candidate); return url.protocol === 'https:' ? url.toString() : ''; }
+  catch { return ''; }
+};
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'Wills Creative API' }));
 
@@ -102,13 +108,13 @@ app.post('/api/admin/login', async (req, res) => {
   if (!email || !password || !env.ADMIN_EMAIL || !env.ADMIN_PASSWORD_HASH) return jsonError(res, 503, 'Administrator login has not been configured yet.');
   const ip = text(req.headers['cf-connecting-ip'] || 'unknown', 80);
   const windowStart = Math.floor(Date.now() / 1000) - 900;
-  const attempts = await db().prepare('SELECT COUNT(*) AS count FROM login_attempts WHERE email=? AND attempted_at>?').bind(email, windowStart).first();
+  const attempts = await db().prepare('SELECT COUNT(*) AS count FROM login_attempts WHERE (email=? OR ip=?) AND attempted_at>?').bind(email, ip, windowStart).first();
   if (attempts.count >= 8) return jsonError(res, 429, 'Too many sign-in attempts. Try again in 15 minutes.');
   if (email !== String(env.ADMIN_EMAIL).toLowerCase() || !(await passwordMatches(password, env.ADMIN_PASSWORD_HASH))) {
-    await db().prepare('INSERT INTO login_attempts (email,attempted_at) VALUES (?,?)').bind(email, Math.floor(Date.now()/1000)).run();
+    await db().prepare('INSERT INTO login_attempts (email,ip,attempted_at) VALUES (?,?,?)').bind(email, ip, Math.floor(Date.now()/1000)).run();
     return jsonError(res, 401, 'Email or password is incorrect.');
   }
-  await db().prepare('DELETE FROM login_attempts WHERE email=?').bind(email).run();
+  await db().prepare('DELETE FROM login_attempts WHERE email=? OR ip=?').bind(email, ip).run();
   const id = crypto.randomUUID();
   try {
     await db().prepare('INSERT INTO sessions (id,admin_id,expires_at) SELECT ?,id,? FROM admins WHERE email=?').bind(id, Math.floor(Date.now()/1000)+SESSION_SECONDS, email).run();
@@ -146,7 +152,7 @@ app.post('/api/admin/projects', requireAdmin, async (req, res) => {
   if (!title || !category || !summary) return jsonError(res, 400, 'Title, category and summary are required.');
   const slug = slugify(req.body?.slug || title);
   try {
-    const result = await db().prepare('INSERT INTO projects (title,slug,category,summary,description,cover_url,gallery_json,video_url,client_name,project_year,status) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(title,slug,category,summary,text(req.body?.description,5000),text(req.body?.cover_url,1000),JSON.stringify(Array.isArray(req.body?.gallery)?req.body.gallery.slice(0,20).map(x=>text(x,1000)):[]),text(req.body?.video_url,1000),text(req.body?.client_name,160),text(req.body?.project_year,12),['draft','published','archived'].includes(req.body?.status)?req.body.status:'draft').run();
+    const result = await db().prepare('INSERT INTO projects (title,slug,category,summary,description,cover_url,gallery_json,video_url,client_name,project_year,status) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(title,slug,category,summary,text(req.body?.description,5000),safeHttpsUrl(req.body?.cover_url),JSON.stringify(Array.isArray(req.body?.gallery)?req.body.gallery.slice(0,20).map(safeHttpsUrl).filter(Boolean):[]),safeHttpsUrl(req.body?.video_url),text(req.body?.client_name,160),text(req.body?.project_year,12),['draft','published','archived'].includes(req.body?.status)?req.body.status:'draft').run();
     res.status(201).json({ ok: true, id: result.meta.last_row_id });
   } catch { jsonError(res, 409, 'Could not create project. Check that its URL slug is unique.'); }
 });
@@ -154,7 +160,7 @@ app.put('/api/admin/projects/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id), title = text(req.body?.title,160), category = text(req.body?.category,80), summary = text(req.body?.summary,300);
   if (!Number.isInteger(id) || !title || !category || !summary) return jsonError(res,400,'A valid project, title, category and summary are required.');
   try {
-    const result = await db().prepare('UPDATE projects SET title=?,slug=?,category=?,summary=?,description=?,cover_url=?,gallery_json=?,video_url=?,client_name=?,project_year=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(title,slugify(req.body?.slug||title),category,summary,text(req.body?.description,5000),text(req.body?.cover_url,1000),JSON.stringify(Array.isArray(req.body?.gallery)?req.body.gallery.slice(0,20).map(x=>text(x,1000)):[]),text(req.body?.video_url,1000),text(req.body?.client_name,160),text(req.body?.project_year,12),['draft','published','archived'].includes(req.body?.status)?req.body.status:'draft',id).run();
+    const result = await db().prepare('UPDATE projects SET title=?,slug=?,category=?,summary=?,description=?,cover_url=?,gallery_json=?,video_url=?,client_name=?,project_year=?,status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(title,slugify(req.body?.slug||title),category,summary,text(req.body?.description,5000),safeHttpsUrl(req.body?.cover_url),JSON.stringify(Array.isArray(req.body?.gallery)?req.body.gallery.slice(0,20).map(safeHttpsUrl).filter(Boolean):[]),safeHttpsUrl(req.body?.video_url),text(req.body?.client_name,160),text(req.body?.project_year,12),['draft','published','archived'].includes(req.body?.status)?req.body.status:'draft',id).run();
     if (!result.meta.changes) return jsonError(res,404,'Project not found.'); res.json({ok:true});
   } catch { jsonError(res,409,'Could not update project. Check that its URL slug is unique.'); }
 });
@@ -178,7 +184,7 @@ app.get('/api/admin/settings', requireAdmin, async (_req,res) => {
 });
 app.put('/api/admin/settings', requireAdmin, async (req,res) => {
   const allowed = ['agency_name','tagline','email','phone','whatsapp','location','instagram','facebook','youtube'];
-  const entries = Object.entries(req.body || {}).filter(([key,value])=>allowed.includes(key) && typeof value==='string').slice(0,allowed.length);
+  const entries = Object.entries(req.body || {}).filter(([key,value])=>allowed.includes(key) && typeof value==='string').slice(0,allowed.length).map(([key,value]) => [key, ['instagram','facebook','youtube'].includes(key) ? safeHttpsUrl(value) : text(value,500)]);
   for (const [key,value] of entries) await db().prepare('INSERT INTO settings (key,value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP').bind(key,text(value,500)).run();
   res.json({ok:true});
 });
