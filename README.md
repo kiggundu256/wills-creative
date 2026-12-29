@@ -36,6 +36,18 @@ Requirements: Node.js 22 or newer and npm.
 
 Generate a password hash with `node scripts/hash-password.mjs`. The script uses PBKDF2-SHA256; keep the generated hash private.
 
+## Automated D1 provisioning
+
+The repository includes a manual GitHub Actions workflow named **Provision Cloudflare D1**. To use it without sharing credentials in chat:
+
+1. Create a Cloudflare API token with **Account / D1 / Edit** permission for the correct account.
+2. In GitHub, open **Settings → Secrets and variables → Actions**.
+3. Add repository secrets named `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. Open **Actions → Provision Cloudflare D1 → Run workflow**. The workflow creates the database if it does not exist, reuses it if it does, updates `wrangler.jsonc`, and applies the migrations.
+5. Review the resulting commit and Actions run before proceeding to Worker secrets and deployment.
+
+The token is used only by the workflow and must never be committed or pasted into chat. The workflow does not upgrade the Cloudflare plan or enable paid services.
+
 ## Cloudflare setup
 
 The repository intentionally does **not** contain a fabricated D1 database ID. Before deployment:

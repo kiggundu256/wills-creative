@@ -27,5 +27,7 @@ jobs:
           node --check src/index.js
           node --check public/js/site.js
           node --check public/js/admin.js
+          node --check scripts/check-deploy-config.mjs
+          node --check scripts/provision-d1.mjs
       - name: Run smoke tests
         run: npm test
