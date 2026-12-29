@@ -86,6 +86,11 @@ app.post('/api/enquiries', async (req, res) => {
   const service = text(req.body?.service, 120), budget = text(req.body?.budget, 80), message = text(req.body?.message, 3000);
   if (!name || !/^\S+@\S+\.\S+$/.test(email) || !service || message.length < 10) return jsonError(res, 400, 'Please provide your name, a valid email, service and a message of at least 10 characters.');
   try {
+    const ip = text(req.headers['cf-connecting-ip'] || 'unknown', 80);
+    const now = Math.floor(Date.now() / 1000);
+    const recent = await db().prepare('SELECT COUNT(*) AS count FROM enquiry_attempts WHERE ip=? AND attempted_at>?').bind(ip, now - 900).first();
+    if (recent.count >= 5) return jsonError(res, 429, 'Too many enquiries from this connection. Please try again later.');
+    await db().prepare('INSERT INTO enquiry_attempts (ip,attempted_at) VALUES (?,?)').bind(ip, now).run();
     await db().prepare('INSERT INTO enquiries (name,email,phone,service,budget,message) VALUES (?,?,?,?,?,?)').bind(name,email,phone,service,budget,message).run();
     res.status(201).json({ ok: true, message: 'Thank you. Your enquiry has been received.' });
   } catch { jsonError(res, 500, 'We could not submit your enquiry. Please contact us on WhatsApp.'); }
