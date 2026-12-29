@@ -67,7 +67,14 @@ const safeHttpsUrl = value => {
   catch { return ''; }
 };
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'Wills Creative API' }));
+app.get('/api/health', async (_req, res) => {
+  try {
+    await db().prepare('SELECT 1 AS connected').first();
+    res.json({ ok: true, service: 'Wills Creative API', database: 'connected' });
+  } catch {
+    jsonError(res, 503, 'The database is not configured or is currently unavailable.');
+  }
+});
 
 app.get('/api/site', async (_req, res) => {
   try {
