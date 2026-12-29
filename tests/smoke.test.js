@@ -40,6 +40,14 @@ test('D1 migrations include request protection tables and indexes', async () => 
   assert.match(protection, /CREATE TABLE IF NOT EXISTS enquiry_attempts/);
 });
 
+test('API includes database health, URL validation and request throttling', async () => {
+  const server = await readFile(new URL('src/index.js', repoRoot), 'utf8');
+  assert.match(server, /enquiry_attempts/);
+  assert.match(server, /WHERE \(email=\? OR ip=\?\)/);
+  assert.match(server, /safeHttpsUrl/);
+  assert.match(server, /database: 'connected'/);
+});
+
 test('Cloudflare worker config points to the API entry and public assets', async () => {
   const config = await readFile(new URL('wrangler.jsonc', repoRoot), 'utf8');
   assert.match(config, /"main":\s*"src\/index\.js"/);
