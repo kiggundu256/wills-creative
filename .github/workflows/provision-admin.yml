@@ -131,9 +131,11 @@ jobs:
             if (response.status === 409) {
               throw new Error('The database already contains an administrator. No second account was created.');
             }
-            if (response.status === 403) {
-                throw new Error('Cloudflare did not accept the setup token. Check the Worker secret configuration.');
-                   }
+                        if (response.status === 403) {
+              console.log(`Setup authorization returned HTTP 403 on attempt ${attempt}; retrying after propagation delay.`);
+            } else {
+              console.log(`Bootstrap endpoint returned HTTP ${response.status} on attempt ${attempt}; retrying.`);
+            }
              await new Promise(resolve => setTimeout(resolve, 5000));
           }
           throw new Error(`Administrator provisioning did not complete. Last HTTP status: ${lastStatus}. The setup token must be removed from Worker secrets if provisioning failed.`);
