@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD_HASH=pbkdf2-sha256$310000$REPLACE_WITH_BASE64_SALT$REPLACE_WITH_BASE64_HASH
+ADMIN_SETUP_TOKEN=REPLACE_WITH_A_LONG_RANDOM_ONE_TIME_TOKEN
