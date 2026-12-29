@@ -1,18 +1,154 @@
-const $=s=>document.querySelector(s);const api=async(path,options={})=>{const r=await fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||`Request failed (${r.status}).`);return d;};
-let authenticated=false;try{await api('/api/admin/session');authenticated=true;}catch{location.replace('/admin/login.html');}\nif(authenticated){
-const tabs=['overview','projects','services','enquiries','settings'];document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));tabs.forEach(t=>$(`#tab-${t}`).classList.toggle('active',t===b.dataset.tab));$('#page-title').textContent=b.textContent;loadTab(b.dataset.tab);}));
-$('#logout').addEventListener('click',async()=>{try{await api('/api/admin/logout',{method:'POST'});}finally{location.href='/admin/login.html';}});
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function loadOverview(){const d=await api('/api/admin/summary');$('#count-projects').textContent=d.counts.projects;$('#count-drafts').textContent=d.counts.drafts;$('#count-enquiries').textContent=d.counts.newEnquiries;$('#recent-enquiries').innerHTML=table(d.recentEnquiries,['name','email','service','status']);}
-function table(rows,fields){if(!rows?.length)return '<p class="empty">Nothing here yet.</p>';return `<table class="data-table"><thead><tr>${fields.map(f=>`<th>${esc(f.replace('_',' '))}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${fields.map(f=>`<td>${esc(row[f])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;}
-async function loadProjects(){const d=await api('/api/admin/projects');const rows=d.projects;$('#projects-list').innerHTML=rows.length?`<table class="data-table"><thead><tr><th>Project</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.title)}</td><td>${esc(p.category)}</td><td>${esc(p.status)}</td><td><button class="small-btn" data-edit="${p.id}">Edit</button> <button class="small-btn" data-delete="${p.id}">Delete</button></td></tr>`).join('')}</tbody></table>`:'<p class="empty">No projects yet. Add your first project.</p>';rows.forEach(p=>{const e=$(`[data-edit="${p.id}"]`);e?.addEventListener('click',()=>editProject(p));$(`[data-delete="${p.id}"]`)?.addEventListener('click',async()=>{if(confirm(`Delete ${p.title}?`)){await api(`/api/admin/projects/${p.id}`,{method:'DELETE'});loadProjects();}});});}
-function editProject(p={}){const f=$('#project-form');f.reset();Object.entries(p).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v??'';});f.elements.id.value=p.id||'';$('#editor-title').textContent=p.id?'Edit project':'Add a project';$('#project-editor').hidden=false;$('#project-editor').scrollIntoView({behavior:'smooth'});}
-$('#new-project').addEventListener('click',()=>editProject());$('#cancel-editor').addEventListener('click',()=>$('#project-editor').hidden=true);
-$('#project-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const d=Object.fromEntries(new FormData(f));const id=d.id;delete d.id;try{await api(id?`/api/admin/projects/${id}`:'/api/admin/projects',{method:id?'PUT':'POST',body:JSON.stringify(d)});$('#project-message').textContent='Project saved.';$('#project-editor').hidden=true;loadProjects();}catch(err){$('#project-message').textContent=err.message;}});
-async function loadEnquiries(){const d=await api('/api/admin/enquiries');$('#enquiries-list').innerHTML=d.enquiries.length?`<table class="data-table"><thead><tr><th>Name</th><th>Service</th><th>Message</th><th>Status</th><th>Update</th></tr></thead><tbody>${d.enquiries.map(x=>`<tr><td>${esc(x.name)}<br>${esc(x.email)}</td><td>${esc(x.service)}</td><td>${esc(x.message)}</td><td>${esc(x.status)}</td><td><select data-status="${x.id}"><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In discussion</option><option value="converted">Converted</option><option value="closed">Closed</option></select><button class="small-btn" data-save-enquiry="${x.id}">Save</button></td></tr>`).join('')}</tbody></table>`:'<p class="empty">No enquiries received yet.</p>';d.enquiries.forEach(x=>{const sel=$(`[data-status="${x.id}"]`);if(sel)sel.value=x.status;$(`[data-save-enquiry="${x.id}"]`)?.addEventListener('click',async()=>{await api(`/api/admin/enquiries/${x.id}`,{method:'PATCH',body:JSON.stringify({status:sel.value,internal_notes:x.internal_notes||''})});loadEnquiries();});});}
-async function loadServices(){const d=await api('/api/admin/services');$('#services-list').innerHTML=d.services.map(s=>`<form class="service-edit" data-service="${s.id}" style="padding:16px 0;border-bottom:1px solid var(--line)"><div class="field"><label>Service title</label><input name="title" value="${esc(s.title)}"></div><div class="field"><label>Summary</label><input name="summary" value="${esc(s.summary)}"></div><div class="field"><label>Details</label><textarea name="details">${esc(s.details)}</textarea></div><label><input type="checkbox" name="published" ${s.published?'checked':''}> Published</label> <button class="small-btn">Save service</button></form>`).join('');document.querySelectorAll('.service-edit').forEach(f=>f.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));d.published=f.elements.published.checked;await api(`/api/admin/services/${f.dataset.service}`,{method:'PUT',body:JSON.stringify(d)});alert('Service updated.');}));}
-async function loadSettings(){const d=await api('/api/admin/settings');const f=$('#settings-form');Object.entries(d.settings).forEach(([k,v])=>{if(f.elements[k])f.elements[k].value=v;});}
-$('#settings-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)))});$('#settings-message').textContent='Settings saved.';}catch(err){$('#settings-message').textContent=err.message;}});
-async function loadTab(tab){try{if(tab==='overview')try{await loadOverview();}catch(e){console.error(e);alert(e.message);}if(tab==='projects')await loadProjects();if(tab==='services')await loadServices();if(tab==='enquiries')await loadEnquiries();if(tab==='settings')await loadSettings();}catch(e){console.error(e);alert(e.message);}}
-await loadOverview();
-\n}\n
+const $ = selector => document.querySelector(selector);
+const api = async (path, options = {}) => {
+  const response = await fetch(path, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+  return data;
+};
+
+let authenticated = false;
+try {
+  await api('/api/admin/session');
+  authenticated = true;
+} catch {
+  location.replace('/admin/login.html');
+}
+
+if (authenticated) {
+  const tabs = ['overview', 'projects', 'services', 'enquiries', 'settings'];
+  document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
+    document.querySelectorAll('[data-tab]').forEach(item => item.classList.toggle('active', item === button));
+    tabs.forEach(tab => $(`#tab-${tab}`).classList.toggle('active', tab === button.dataset.tab));
+    $('#page-title').textContent = button.textContent;
+    loadTab(button.dataset.tab);
+  }));
+
+  $('#logout').addEventListener('click', async () => {
+    try { await api('/api/admin/logout', { method: 'POST' }); }
+    finally { location.replace('/admin/login.html'); }
+  });
+
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[char]));
+
+  async function loadOverview() {
+    const data = await api('/api/admin/summary');
+    $('#count-projects').textContent = data.counts.projects;
+    $('#count-drafts').textContent = data.counts.drafts;
+    $('#count-enquiries').textContent = data.counts.newEnquiries;
+    $('#recent-enquiries').innerHTML = table(data.recentEnquiries, ['name', 'email', 'service', 'status']);
+  }
+
+  function table(rows, fields) {
+    if (!rows?.length) return '<p class="empty">Nothing here yet.</p>';
+    return `<table class="data-table"><thead><tr>${fields.map(field => `<th>${esc(field.replace('_', ' '))}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${fields.map(field => `<td>${esc(row[field])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+
+  async function loadProjects() {
+    const data = await api('/api/admin/projects');
+    const rows = data.projects || [];
+    $('#projects-list').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Project</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(project => `<tr><td>${esc(project.title)}</td><td>${esc(project.category)}</td><td>${esc(project.status)}</td><td><button class="small-btn" data-edit="${project.id}">Edit</button> <button class="small-btn" data-delete="${project.id}">Delete</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No projects yet. Add your first project.</p>';
+    rows.forEach(project => {
+      $(`[data-edit="${project.id}"]`)?.addEventListener('click', () => editProject(project));
+      $(`[data-delete="${project.id}"]`)?.addEventListener('click', async () => {
+        if (confirm(`Delete ${project.title}?`)) {
+          try { await api(`/api/admin/projects/${project.id}`, { method: 'DELETE' }); await loadProjects(); }
+          catch (error) { alert(error.message); }
+        }
+      });
+    });
+  }
+
+  function editProject(project = {}) {
+    const form = $('#project-form');
+    form.reset();
+    Object.entries(project).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value ?? ''; });
+    form.elements.id.value = project.id || '';
+    $('#editor-title').textContent = project.id ? 'Edit project' : 'Add a project';
+    $('#project-editor').hidden = false;
+    $('#project-editor').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  $('#new-project').addEventListener('click', () => editProject());
+  $('#cancel-editor').addEventListener('click', () => { $('#project-editor').hidden = true; });
+  $('#project-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    const id = data.id;
+    delete data.id;
+    try {
+      await api(id ? `/api/admin/projects/${id}` : '/api/admin/projects', {
+        method: id ? 'PUT' : 'POST', body: JSON.stringify(data)
+      });
+      $('#project-message').textContent = 'Project saved.';
+      $('#project-editor').hidden = true;
+      await loadProjects();
+    } catch (error) { $('#project-message').textContent = error.message; }
+  });
+
+  async function loadEnquiries() {
+    const data = await api('/api/admin/enquiries');
+    const rows = data.enquiries || [];
+    $('#enquiries-list').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Name</th><th>Service</th><th>Message</th><th>Status</th><th>Update</th></tr></thead><tbody>${rows.map(item => `<tr><td>${esc(item.name)}<br>${esc(item.email)}</td><td>${esc(item.service)}</td><td>${esc(item.message)}</td><td>${esc(item.status)}</td><td><select data-status="${item.id}"><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In discussion</option><option value="converted">Converted</option><option value="closed">Closed</option></select><button class="small-btn" data-save-enquiry="${item.id}">Save</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No enquiries received yet.</p>';
+    rows.forEach(item => {
+      const select = $(`[data-status="${item.id}"]`);
+      if (select) select.value = item.status;
+      $(`[data-save-enquiry="${item.id}"]`)?.addEventListener('click', async () => {
+        try {
+          await api(`/api/admin/enquiries/${item.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: select.value, internal_notes: item.internal_notes || '' })
+          });
+          await loadEnquiries();
+        } catch (error) { alert(error.message); }
+      });
+    });
+  }
+
+  async function loadServices() {
+    const data = await api('/api/admin/services');
+    const rows = data.services || [];
+    $('#services-list').innerHTML = rows.map(service => `<form class="service-edit" data-service="${service.id}" style="padding:16px 0;border-bottom:1px solid var(--line)"><div class="field"><label>Service title</label><input name="title" value="${esc(service.title)}"></div><div class="field"><label>Summary</label><input name="summary" value="${esc(service.summary)}"></div><div class="field"><label>Details</label><textarea name="details">${esc(service.details)}</textarea></div><label><input type="checkbox" name="published" ${service.published ? 'checked' : ''}> Published</label> <button class="small-btn">Save service</button></form>`).join('');
+    document.querySelectorAll('.service-edit').forEach(form => form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      data.published = form.elements.published.checked;
+      try {
+        await api(`/api/admin/services/${form.dataset.service}`, { method: 'PUT', body: JSON.stringify(data) });
+        alert('Service updated.');
+      } catch (error) { alert(error.message); }
+    }));
+  }
+
+  async function loadSettings() {
+    const data = await api('/api/admin/settings');
+    const form = $('#settings-form');
+    Object.entries(data.settings || {}).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value; });
+  }
+
+  $('#settings-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    try {
+      await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify(Object.fromEntries(new FormData(event.currentTarget))) });
+      $('#settings-message').textContent = 'Settings saved.';
+    } catch (error) { $('#settings-message').textContent = error.message; }
+  });
+
+  async function loadTab(tab) {
+    try {
+      if (tab === 'overview') await loadOverview();
+      if (tab === 'projects') await loadProjects();
+      if (tab === 'services') await loadServices();
+      if (tab === 'enquiries') await loadEnquiries();
+      if (tab === 'settings') await loadSettings();
+    } catch (error) { console.error(error); alert(error.message); }
+  }
+
+  try { await loadOverview(); }
+  catch (error) { console.error(error); alert(error.message); }
+}
