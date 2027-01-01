@@ -93,14 +93,14 @@ test('administrator list uses text nodes rather than injecting database values a
 });
 
 
-test('password recovery uses the native Cloudflare Email Service binding only', async () => {
+test('administrator recovery does not depend on email services or paid bindings', async () => {
   const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
   const config = await readFile(new URL('wrangler.jsonc', repoRoot), 'utf8');
-  assert.match(server, /env\.EMAIL\.send/);
-  assert.match(server, /ADMIN_EMAIL_FROM/);
-  assert.doesNotMatch(server, /ADMIN_EMAIL_API_URL|ADMIN_EMAIL_API_KEY/);
-  assert.match(config, /"send_email"/);
-  assert.match(config, /"name":\s*"EMAIL"/);
+  const recovery = await readFile(new URL('admin/new-reset-password.html', root), 'utf8');
+  assert.doesNotMatch(server, /sendRecoveryEmail|forgot-password|\/auth\/reset-password/);
+  assert.doesNotMatch(config, /send_email|EMAIL/);
+  assert.match(recovery, /Email-based recovery is intentionally disabled/);
+  assert.match(server, /admin\.password_reset_by_owner/);
 });
 
 
@@ -247,4 +247,14 @@ test('Owner bootstrap and password recovery are available as a manual no-deploy 
   assert.match(workflow, /admin_v2_sessions WHERE admin_id=\?/);
   assert.match(workflow, /must_change_password=1/);
   assert.match(workflow, /No Worker deployment, plan upgrade or paid service was triggered/);
+});
+
+test('Owner can reset another administrator password and revoke sessions without email', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  const dashboard = await readFile(new URL('admin/new-dashboard.html', root), 'utf8');
+  assert.match(server, /\/users\/:id\/reset-password/);
+  assert.match(server, /must_change_password=1/);
+  assert.match(server, /admin\.password_reset_by_owner/);
+  assert.match(dashboard, /Reset password/);
+  assert.match(dashboard, /temporaryPassword:resetInput\.value/);
 });
