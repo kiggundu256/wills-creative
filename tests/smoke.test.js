@@ -203,3 +203,37 @@ test('administrator permission updates cannot delegate Owner-only permissions', 
   const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
   assert.ok(server.includes("filter(x=>ALL_PERMISSIONS.includes(x) && !['admins.view','admins.manage','security.view'].includes(x))"));
 });
+
+test('new multi-administrator sessions are non-expiring and survive content dashboard authorization', async () => {
+  const auth = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  const server = await readFile(new URL('src/index.js', repoRoot), 'utf8');
+  const migration = await readFile(new URL('migrations/0004_persistent_admin_sessions.sql', repoRoot), 'utf8');
+  assert.match(auth, /VALUES\(\?,\?,NULL\)/);
+  assert.match(auth, /s\.expires_at IS NULL OR s\.expires_at>\?/);
+  assert.match(server, /s\.expires_at IS NULL OR s\.expires_at>\?/);
+  assert.match(server, /Max-Age=\$\{SESSION_COOKIE_SECONDS\}/);
+  assert.match(migration, /expires_at INTEGER,/);
+  assert.match(migration, /SELECT id_hash, admin_id, NULL, created_at FROM admin_v2_sessions/);
+});
+
+test('Owner can revoke another administrator’s persistent sessions and session revocation is audited', async () => {
+  const auth = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  const dashboard = await readFile(new URL('public/admin/new-dashboard.html', repoRoot), 'utf8');
+  assert.match(auth, /\/revoke-sessions/);
+  assert.match(auth, /DELETE FROM admin_v2_sessions WHERE admin_id=\?/);
+  assert.match(auth, /admin\.sessions_revoked/);
+  assert.match(dashboard, /Revoke sessions/);
+});
+
+test('new login clearly explains persistent sessions and does not offer unavailable email recovery', async () => {
+  const login = await readFile(new URL('public/admin/new-login.html', root), 'utf8');
+  assert.match(login, /session stays active until you log out or the Owner revokes it/);
+  assert.doesNotMatch(login, /Forgot your password/);
+});
+
+test('legacy and new session lifetimes remain separate during rollout', async () => {
+  const server = await readFile(new URL('src/index.js', repoRoot), 'utf8');
+  assert.match(server, /LEGACY_SESSION_SECONDS = 60 \* 60 \* 8/);
+  assert.match(server, /SESSION_COOKIE_SECONDS = 400 \* 24 \* 60 \* 60/);
+  assert.match(server, /Max-Age=\$\{LEGACY_SESSION_SECONDS\}/);
+});
