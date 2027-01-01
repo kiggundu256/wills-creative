@@ -156,3 +156,14 @@ test('failed password recovery delivery invalidates the unsent token and records
   assert.match(server, /DELETE FROM admin_password_resets WHERE token_hash=\? AND used_at IS NULL/);
   assert.match(server, /DELETE FROM admin_recovery_attempts WHERE attempted_at<\?/);
 });
+
+
+test('Owner account management can inspect and update each administrator role and permission set', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  const dashboard = await readFile(new URL('admin/new-dashboard.html', root), 'utf8');
+  assert.match(server, /SELECT admin_id,permission FROM admin_user_permissions/);
+  assert.match(server, /permissions: admin\.role === 'owner' \? OWNER_PERMISSIONS/);
+  assert.match(dashboard, /Manage access/);
+  assert.match(dashboard, /Save access/);
+  assert.match(dashboard, /permissions:\[\.\.\.form\.querySelectorAll/);
+});
