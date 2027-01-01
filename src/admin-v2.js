@@ -66,6 +66,9 @@ export function registerAdminV2(app, env, db) {
     try {
       req.adminV2 = await getAdmin(req, db);
       if (!req.adminV2) return fail(res, 401, 'Please sign in to the new administrator portal.');
+      if (req.adminV2.must_change_password && !['/api/v2/admin/auth/me','/api/v2/admin/auth/change-password','/api/v2/admin/auth/logout'].includes(req.path)) {
+        return fail(res, 403, 'Change your temporary password before using administrator features.');
+      }
       // Renew the persistent browser cookie on activity; the database session itself has no expiry.
       setCookie(res, cookie(req));
       next();
