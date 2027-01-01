@@ -20,6 +20,7 @@ app.use((req, res, next) => {
 });
 
 const COOKIE = 'wc_session';
+const LEGACY_SESSION_SECONDS = 60 * 60 * 8;
 const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 const jsonError = (res, status, message) => res.status(status).json({ ok: false, error: message });
 const db = () => env.DB;
@@ -29,7 +30,7 @@ function cookieValue(header, name) {
   return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
 }
 function setSessionCookie(res, id) {
-  res.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_COOKIE_SECONDS}`);
+  res.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${LEGACY_SESSION_SECONDS}`);
 }
 function clearSessionCookie(res) {
   res.append('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
@@ -170,7 +171,7 @@ app.post('/api/admin/login', async (req, res) => {
   await db().prepare('DELETE FROM login_attempts WHERE email=? OR ip=?').bind(email, ip).run();
   const id = crypto.randomUUID();
   try {
-    await db().prepare('INSERT INTO sessions (id,admin_id,expires_at) SELECT ?,id,? FROM admins WHERE email=?').bind(id, Math.floor(Date.now()/1000)+SESSION_SECONDS, email).run();
+    await db().prepare('INSERT INTO sessions (id,admin_id,expires_at) SELECT ?,id,? FROM admins WHERE email=?').bind(id, Math.floor(Date.now()/1000)+LEGACY_SESSION_SECONDS, email).run();
     const check = await db().prepare('SELECT id FROM sessions WHERE id=?').bind(id).first();
     if (!check) return jsonError(res, 403, 'Administrator account is not provisioned in the database.');
     setSessionCookie(res, id);
