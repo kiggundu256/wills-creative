@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 
 const root = new URL('../public/', import.meta.url);
 const repoRoot = new URL('../', import.meta.url);
@@ -270,4 +271,12 @@ test('administrator password inputs and APIs enforce bounded lengths', async () 
   assert.match(server, /password\.length > 200/);
   assert.match(login, /maxlength="200"/);
   assert.match(dashboard, /maxlength="200"/);
+});
+
+test('Owner recovery workflow inline JavaScript is syntactically valid', async () => {
+  const workflow = await readFile(new URL('.github/workflows/manage-owner-v2.yml', repoRoot), 'utf8');
+  const script = workflow.match(/node --input-type=module <<'NODE'\n([\s\S]*?)\nNODE/);
+  assert.ok(script, 'Owner workflow must contain its Node recovery script');
+  const checked = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: script[1], encoding: 'utf8' });
+  assert.equal(checked.status, 0, checked.stderr);
 });
