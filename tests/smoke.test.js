@@ -54,3 +54,40 @@ test('Cloudflare worker config points to the API entry and public assets', async
   assert.match(config, /"directory":\s*"\.\/public"/);
   assert.match(config, /"binding":\s*"DB"/);
 });
+
+
+test('new multi-administrator portal pages are present and protected from indexing', async () => {
+  for (const page of ['admin/new-login.html', 'admin/new-dashboard.html', 'admin/new-reset-password.html']) {
+    const html = await readFile(new URL(page, root), 'utf8');
+    assert.match(html, /noindex,nofollow/);
+    assert.match(html, /<html lang="en">/);
+  }
+});
+
+test('multi-administrator migration defines isolated accounts, sessions, recovery and audit tables', async () => {
+  const migration = await readFile(new URL('migrations/0003_admin_v2.sql', repoRoot), 'utf8');
+  for (const table of ['admin_users', 'admin_user_permissions', 'admin_v2_sessions', 'admin_password_resets', 'admin_audit_logs', 'admin_recovery_attempts']) {
+    assert.match(migration, new RegExp('CREATE TABLE IF NOT EXISTS ' + table));
+  }
+  assert.match(migration, /UNIQUE COLLATE NOCASE/);
+  assert.match(migration, /ON DELETE CASCADE/);
+});
+
+test('multi-administrator API enforces password policy, role permissions and session invalidation', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.match(server, /PBKDF2/);
+  assert.match(server, /iterations: 310000/);
+  assert.match(server, /Only the Owner can manage administrator accounts/);
+  assert.match(server, /last active Owner cannot be suspended or demoted/);
+  assert.match(server, /DELETE FROM admin_v2_sessions WHERE admin_id=\?/);
+  assert.match(server, /ADMIN_V2_SETUP_TOKEN/);
+  assert.match(server, /replace\(\/\^Bearer\\s\+\/i/);
+  assert.match(server, /\^\[\^\\s@\]\+@/);
+});
+
+test('administrator list uses text nodes rather than injecting database values as HTML', async () => {
+  const dashboard = await readFile(new URL('admin/new-dashboard.html', root), 'utf8');
+  assert.match(dashboard, /textContent=String\(value\?\?''\)/);
+  assert.match(dashboard, /replaceChildren\(heading,table\)/);
+  assert.doesNotMatch(dashboard, /data\.admins\.map\(a=>'<tr>/);
+});
