@@ -102,3 +102,24 @@ test('password recovery uses the native Cloudflare Email Service binding only', 
   assert.match(config, /"send_email"/);
   assert.match(config, /"name":\s*"EMAIL"/);
 });
+
+
+test('new multi-admin sessions can use the existing content dashboard with scoped permissions', async () => {
+  const server = await readFile(new URL('src/index.js', repoRoot), 'utf8');
+  const dashboard = await readFile(new URL('public/admin/dashboard.html', root), 'utf8');
+  const script = await readFile(new URL('public/js/admin.js', root), 'utf8');
+  assert.match(server, /wc_admin_v2/);
+  assert.match(server, /admin_v2_sessions/);
+  assert.match(server, /projects\.view/);
+  assert.match(server, /projects\.manage/);
+  assert.match(server, /enquiries\.view/);
+  assert.match(server, /settings\.manage/);
+  assert.match(server, /req\.adminAuthVersion === 2/);
+  assert.match(dashboard, /admin-management-link/);
+  assert.match(script, /api\('\/api\/v2\/admin\/auth\/me'\)/);
+});
+
+test('new login opens the full content dashboard after authentication', async () => {
+  const login = await readFile(new URL('admin/new-login.html', root), 'utf8');
+  assert.match(login, /location\.href='\/admin\/dashboard\.html'/);
+});
