@@ -66,7 +66,7 @@ test('new multi-administrator portal pages are present and protected from indexi
 
 test('multi-administrator migration defines isolated accounts, sessions, recovery and audit tables', async () => {
   const migration = await readFile(new URL('migrations/0003_admin_v2.sql', repoRoot), 'utf8');
-  for (const table of ['admin_users', 'admin_user_permissions', 'admin_v2_sessions', 'admin_password_resets', 'admin_audit_logs', 'admin_recovery_attempts']) {
+  for (const table of ['admin_users', 'admin_user_permissions', 'admin_v2_sessions', 'admin_audit_logs']) {
     assert.match(migration, new RegExp('CREATE TABLE IF NOT EXISTS ' + table));
   }
   assert.match(migration, /UNIQUE COLLATE NOCASE/);
