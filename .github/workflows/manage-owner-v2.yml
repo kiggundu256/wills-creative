@@ -116,7 +116,6 @@ jobs:
               throw new Error('Owner password update verification failed.');
             }
             await query('DELETE FROM admin_v2_sessions WHERE admin_id=?', [id]);
-            await query('DELETE FROM admin_password_resets WHERE admin_id=?', [id]);
             await query(
               "INSERT INTO admin_audit_logs(actor_id,target_admin_id,action,details) VALUES(NULL,?,'owner.password_recovered',?)",
               [id, JSON.stringify({ source: 'github_actions', sessions_revoked: true })]
