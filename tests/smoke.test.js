@@ -197,3 +197,9 @@ test('Owner-only administrator and security permissions cannot be granted to ord
   const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
   assert.match(server, /!\['admins\.view','admins\.manage','security\.view'\]\.includes\(x\)/);
 });
+
+
+test('administrator permission updates cannot delegate Owner-only permissions', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.ok(server.includes("filter(x=>ALL_PERMISSIONS.includes(x) && !['admins.view','admins.manage','security.view'].includes(x))"));
+});
