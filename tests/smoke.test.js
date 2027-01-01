@@ -91,3 +91,14 @@ test('administrator list uses text nodes rather than injecting database values a
   assert.match(dashboard, /replaceChildren\(heading,table\)/);
   assert.doesNotMatch(dashboard, /data\.admins\.map\(a=>'<tr>/);
 });
+
+
+test('password recovery uses the native Cloudflare Email Service binding only', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  const config = await readFile(new URL('wrangler.jsonc', repoRoot), 'utf8');
+  assert.match(server, /env\.EMAIL\.send/);
+  assert.match(server, /ADMIN_EMAIL_FROM/);
+  assert.doesNotMatch(server, /ADMIN_EMAIL_API_URL|ADMIN_EMAIL_API_KEY/);
+  assert.match(config, /"send_email"/);
+  assert.match(config, /"name":\s*"EMAIL"/);
+});
