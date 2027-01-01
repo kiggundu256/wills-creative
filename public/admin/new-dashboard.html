@@ -38,6 +38,14 @@ async function loadAdmins(){
     catch(err){alert(err.message);suspend.disabled=false;}
    });
    action.append(suspend);
+   const revoke=document.createElement('button');revoke.className='small-btn';revoke.textContent='Revoke sessions';revoke.style.marginLeft='6px';
+   revoke.addEventListener('click',async()=>{
+    if(!confirm('Sign this administrator out of every device? They will need to sign in again.'))return;
+    revoke.disabled=true;
+    try{const result=await api('/api/v2/admin/users/'+encodeURIComponent(admin.id)+'/revoke-sessions',{method:'POST'});alert('Revoked '+result.revoked+' active session(s).');}
+    catch(err){alert(err.message);revoke.disabled=false;}
+   });
+   action.append(revoke);
    const details=document.createElement('details');details.style.marginTop='8px';
    const summary=document.createElement('summary');summary.textContent='Manage access';summary.style.cursor='pointer';details.append(summary);
    const form=document.createElement('form');form.style.minWidth='230px';form.style.padding='10px 0';
