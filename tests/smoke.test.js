@@ -123,3 +123,10 @@ test('new login opens the full content dashboard after authentication', async ()
   const login = await readFile(new URL('admin/new-login.html', root), 'utf8');
   assert.match(login, /location\.href='\/admin\/dashboard\.html'/);
 });
+
+
+test('temporary administrator passwords must be changed before opening the content dashboard', async () => {
+  const script = await readFile(new URL('js/admin.js', root), 'utf8');
+  assert.match(script, /must_change_password/);
+  assert.match(script, /location\.replace\('\/admin\/new-dashboard\.html'\)/);
+});
