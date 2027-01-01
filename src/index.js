@@ -49,16 +49,20 @@ async function requireAdmin(req, res, next) {
     const session = await db().prepare(`SELECT u.id,u.email,u.role FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now).first();
     if (!session) return jsonError(res, 401, 'Your session has expired. Please sign in again.');
     const path = req.path, method = req.method;
-    let permission = null;
-    if (path === '/api/admin/summary') permission = 'dashboard.view';
-    else if (path === '/api/admin/projects') permission = method === 'GET' ? 'projects.view' : 'projects.manage';
-    else if (path.startsWith('/api/admin/projects/')) permission = 'projects.manage';
-    else if (path === '/api/admin/enquiries') permission = method === 'GET' ? 'enquiries.view' : 'enquiries.manage';
-    else if (path.startsWith('/api/admin/enquiries/')) permission = 'enquiries.manage';
-    else if (path === '/api/admin/services' || path.startsWith('/api/admin/services/')) permission = 'services.manage';
-    else if (path === '/api/admin/settings') permission = 'settings.manage';
-    if (session.role !== 'owner' && permission) {
-      const allowed = await db().prepare('SELECT 1 AS allowed FROM admin_user_permissions WHERE admin_id=? AND permission=?').bind(session.id, permission).first();
+    let requiredPermissions = [];
+    if (path === '/api/admin/summary') requiredPermissions = ['dashboard.view'];
+    else if (path === '/api/admin/projects') requiredPermissions = method === 'GET' ? ['projects.view','projects.manage'] : ['projects.manage'];
+    else if (path.startsWith('/api/admin/projects/')) requiredPermissions = ['projects.manage'];
+    else if (path === '/api/admin/enquiries') requiredPermissions = method === 'GET' ? ['enquiries.view','enquiries.manage'] : ['enquiries.manage'];
+    else if (path.startsWith('/api/admin/enquiries/')) requiredPermissions = ['enquiries.manage'];
+    else if (path === '/api/admin/services' || path.startsWith('/api/admin/services/')) requiredPermissions = ['services.manage'];
+    else if (path === '/api/admin/settings') requiredPermissions = ['settings.manage'];
+    if (session.role !== 'owner' && requiredPermissions.length) {
+      let allowed = false;
+      for (const permission of requiredPermissions) {
+        const row = await db().prepare('SELECT 1 AS allowed FROM admin_user_permissions WHERE admin_id=? AND permission=?').bind(session.id, permission).first();
+        if (row) { allowed = true; break; }
+      }
       if (!allowed) return jsonError(res, 403, 'You do not have permission to perform this action.');
     }
     req.admin = { id: session.id, email: session.email };
