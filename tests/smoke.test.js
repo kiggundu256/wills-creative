@@ -280,3 +280,12 @@ test('Owner recovery workflow inline JavaScript is syntactically valid', async (
   const checked = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: script[1], encoding: 'utf8' });
   assert.equal(checked.status, 0, checked.stderr);
 });
+
+test('all administrators can change passwords and temporary accounts are gated until updated', async () => {
+  const dashboard = await readFile(new URL('admin/new-dashboard.html', root), 'utf8');
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.match(dashboard, /id="password-heading">Change password/);
+  assert.doesNotMatch(dashboard, /id="force-password" hidden/);
+  assert.match(dashboard, /content-link.*hidden=true/);
+  assert.match(server, /must_change_password && !\['\/api\/v2\/admin\/auth\/me'/);
+});
