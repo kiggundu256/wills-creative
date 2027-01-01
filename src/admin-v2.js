@@ -194,8 +194,16 @@ export function registerAdminV2(app, env, db) {
   });
 
   app.get('/api/v2/admin/users', authenticated, permitted('admins.view'), async (_req, res) => {
-    const rows = await db.prepare('SELECT id,name,email,role,status,must_change_password,created_at FROM admin_users ORDER BY created_at').all();
-    res.json({ ok: true, admins: rows.results });
+    const [rows, grants] = await Promise.all([
+      db.prepare('SELECT id,name,email,role,status,must_change_password,created_at FROM admin_users ORDER BY created_at').all(),
+      db.prepare('SELECT admin_id,permission FROM admin_user_permissions').all()
+    ]);
+    const byAdmin = new Map();
+    for (const grant of grants.results) {
+      if (!byAdmin.has(grant.admin_id)) byAdmin.set(grant.admin_id, []);
+      byAdmin.get(grant.admin_id).push(grant.permission);
+    }
+    res.json({ ok: true, admins: rows.results.map(admin => ({ ...admin, permissions: admin.role === 'owner' ? OWNER_PERMISSIONS : (byAdmin.get(admin.id) || []) })) });
   });
   app.post('/api/v2/admin/users', authenticated, permitted('admins.manage'), async (req, res) => {
     const name = clean(req.body?.name, 100), email = clean(req.body?.email, 160).toLowerCase();
