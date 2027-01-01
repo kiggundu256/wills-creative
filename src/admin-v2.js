@@ -152,6 +152,7 @@ export function registerAdminV2(app, env, db) {
     const email = clean(req.body?.email, 160).toLowerCase();
     const ip = clean(req.headers['cf-connecting-ip'] || 'unknown', 80);
     const now = Math.floor(Date.now()/1000);
+    await db.prepare('DELETE FROM admin_recovery_attempts WHERE attempted_at<?').bind(now-86400).run();
     const recent = await db.prepare('SELECT COUNT(*) AS count FROM admin_recovery_attempts WHERE ip=? AND attempted_at>?').bind(ip,now-900).first();
     if (recent.count >= 5) return fail(res,429,'Too many recovery requests. Try again in 15 minutes.');
     await db.prepare('INSERT INTO admin_recovery_attempts(ip,attempted_at) VALUES(?,?)').bind(ip,now).run();
@@ -164,12 +165,16 @@ export function registerAdminV2(app, env, db) {
         .bind(await hashToken(token), admin.id, now + RESET_SECONDS).run();
       try {
         const base = new URL(String(env.ADMIN_PUBLIC_URL || ''));
-        if (base.protocol !== 'https:') throw new Error('ADMIN_PUBLIC_URL must be an HTTPS URL.');
+        if (base.protocol !== 'https:' || base.username || base.password) throw new Error('ADMIN_PUBLIC_URL must be a valid HTTPS website URL.');
         const resetUrl = new URL('/admin/new-reset-password.html', base);
         resetUrl.searchParams.set('token', token);
         await sendRecoveryEmail(env, admin.email, resetUrl.toString());
-      } catch (error) { console.error('Administrator recovery email delivery failed:', error); }
-      await audit(db, null, admin.id, 'password.reset_requested');
+        await audit(db, null, admin.id, 'password.reset_email_sent');
+      } catch (error) {
+        await db.prepare('DELETE FROM admin_password_resets WHERE token_hash=? AND used_at IS NULL').bind(await hashToken(token)).run();
+        await audit(db, null, admin.id, 'password.reset_email_failed');
+        console.error('Administrator recovery email delivery failed:', error);
+      }
     }
     res.json({ ok: true, message: generic });
   });
