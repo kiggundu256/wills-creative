@@ -258,3 +258,13 @@ test('Owner can reset another administrator password and revoke sessions without
   assert.match(dashboard, /Reset password/);
   assert.match(dashboard, /temporaryPassword:resetInput\.value/);
 });
+
+test('temporary-password accounts cannot call privileged v2 administrator APIs', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.match(server, /must_change_password && !\['\/api\/v2\/admin\/auth\/me','\/api\/v2\/admin\/auth\/change-password','\/api\/v2\/admin\/auth\/logout'\]/);
+});
+
+test('standard administrator login route forwards to the new multi-admin portal', async () => {
+  const login = await readFile(new URL('admin/login.html', root), 'utf8');
+  assert.match(login, /location\.replace\('\/admin\/new-login\.html'\)/);
+});
