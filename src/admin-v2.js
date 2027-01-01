@@ -61,19 +61,6 @@ async function getAdmin(req, db) {
     WHERE s.id_hash=? AND (s.expires_at IS NULL OR s.expires_at>?) AND u.status='active'`)
     .bind(idHash, Math.floor(Date.now() / 1000)).first();
 }
-async function sendRecoveryEmail(env, to, link) {
-  if (!env.EMAIL || typeof env.EMAIL.send !== 'function' || !env.ADMIN_EMAIL_FROM) {
-    throw new Error('Cloudflare Email Service is not configured for this Worker.');
-  }
-  const response = await env.EMAIL.send({
-    from: String(env.ADMIN_EMAIL_FROM),
-    to,
-    subject: 'Reset your Wills Creative administrator password',
-    text: `A password reset was requested for your Wills Creative administrator account. Use this one-time link within 30 minutes: ${link}\n\nIf you did not request this, ignore this email.`,
-    html: `<p>A password reset was requested for your Wills Creative administrator account.</p><p><a href="${link}">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>`
-  });
-  if (!response || !response.messageId) throw new Error('Cloudflare Email Service did not confirm the recovery message.');
-}
 export function registerAdminV2(app, env, db) {
   const authenticated = async (req, res, next) => {
     try {
@@ -152,51 +139,6 @@ export function registerAdminV2(app, env, db) {
     setCookie(res, raw); await audit(db, req.adminV2.id, req.adminV2.id, 'password.changed');
     res.json({ ok: true });
   });
-  app.post('/api/v2/admin/auth/forgot-password', async (req, res) => {
-    const email = clean(req.body?.email, 160).toLowerCase();
-    const ip = clean(req.headers['cf-connecting-ip'] || 'unknown', 80);
-    const now = Math.floor(Date.now()/1000);
-    await db.prepare('DELETE FROM admin_recovery_attempts WHERE attempted_at<?').bind(now-86400).run();
-    const recent = await db.prepare('SELECT COUNT(*) AS count FROM admin_recovery_attempts WHERE ip=? AND attempted_at>?').bind(ip,now-900).first();
-    if (recent.count >= 5) return fail(res,429,'Too many recovery requests. Try again in 15 minutes.');
-    await db.prepare('INSERT INTO admin_recovery_attempts(ip,attempted_at) VALUES(?,?)').bind(ip,now).run();
-    const generic = 'If an active administrator account matches that email, a recovery link will be sent.';
-    const admin = await db.prepare("SELECT id,email FROM admin_users WHERE email=? AND status='active'").bind(email).first();
-    if (admin) {
-      const token = randomToken(), now = Math.floor(Date.now()/1000);
-      await db.prepare('DELETE FROM admin_password_resets WHERE admin_id=? OR expires_at<?').bind(admin.id, now).run();
-      await db.prepare('INSERT INTO admin_password_resets(token_hash,admin_id,expires_at) VALUES(?,?,?)')
-        .bind(await hashToken(token), admin.id, now + RESET_SECONDS).run();
-      try {
-        const base = new URL(String(env.ADMIN_PUBLIC_URL || ''));
-        if (base.protocol !== 'https:' || base.username || base.password) throw new Error('ADMIN_PUBLIC_URL must be a valid HTTPS website URL.');
-        const resetUrl = new URL('/admin/new-reset-password.html', base);
-        resetUrl.searchParams.set('token', token);
-        await sendRecoveryEmail(env, admin.email, resetUrl.toString());
-        await audit(db, null, admin.id, 'password.reset_email_sent');
-      } catch (error) {
-        await db.prepare('DELETE FROM admin_password_resets WHERE token_hash=? AND used_at IS NULL').bind(await hashToken(token)).run();
-        await audit(db, null, admin.id, 'password.reset_email_failed');
-        console.error('Administrator recovery email delivery failed:', error);
-      }
-    }
-    res.json({ ok: true, message: generic });
-  });
-  app.post('/api/v2/admin/auth/reset-password', async (req, res) => {
-    const token = clean(req.body?.token, 128), password = String(req.body?.newPassword || '');
-    if (password.length < 12 || password.length > 200) return fail(res, 400, 'Password must be at least 12 characters.');
-    const tokenHash = await hashToken(token), now = Math.floor(Date.now()/1000);
-    const passwordHashValue = await passwordHash(password);
-    const reset = await db.prepare('UPDATE admin_password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>? RETURNING admin_id').bind(now, tokenHash, now).first();
-    if (!reset) return fail(res, 400, 'This password reset link is invalid, expired or already used.');
-    await db.prepare('UPDATE admin_users SET password_hash=?,must_change_password=0,updated_at=CURRENT_TIMESTAMP WHERE id=?')
-      .bind(passwordHashValue, reset.admin_id).run();
-    await db.prepare('DELETE FROM admin_password_resets WHERE admin_id=? AND token_hash<>?').bind(reset.admin_id, tokenHash).run();
-    await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(reset.admin_id).run();
-    await audit(db, null, reset.admin_id, 'password.reset_completed');
-    res.json({ ok: true, message: 'Password updated. Please sign in again.' });
-  });
-
   app.get('/api/v2/admin/users', authenticated, permitted('admins.view'), async (_req, res) => {
     const [rows, grants] = await Promise.all([
       db.prepare('SELECT id,name,email,role,status,must_change_password,created_at FROM admin_users ORDER BY created_at').all(),
