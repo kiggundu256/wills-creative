@@ -16,7 +16,33 @@ $('#logout').addEventListener('click',async()=>{try{await api('/api/v2/admin/aut
 const canManage=me.role==='owner'||me.permissions.includes('admins.manage');$('#access-note').textContent=canManage?'Owner-controlled account creation. No public registration or email invitations.':'Your account does not have administrator-management permission.';
 if(canManage){$('#admin-content').hidden=false;$('#permission-list').innerHTML=permissions.map(p=>'<label><input type="checkbox" name="permissions" value="'+p+'" '+(['dashboard.view','projects.view','enquiries.view'].includes(p)?'checked':'')+'> '+labels[p]+'</label>').join('');
 $('#create-admin').addEventListener('submit',async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),body={name:fd.get('name'),email:fd.get('email'),role:fd.get('role'),temporaryPassword:fd.get('temporaryPassword'),permissions:fd.getAll('permissions')};try{await api('/api/v2/admin/users',{method:'POST',body:JSON.stringify(body)});$('#create-message').textContent='Administrator created. They must change the temporary password at first login.';e.currentTarget.reset();await loadAdmins();}catch(err){$('#create-message').textContent=err.message;}});
-async function loadAdmins(){const data=await api('/api/v2/admin/users');$('#admins-list').innerHTML='<h3>Authorised administrators</h3><table class="table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>'+data.admins.map(a=>'<tr><td>'+a.name+'</td><td>'+a.email+'</td><td>'+a.role+'</td><td>'+a.status+'</td><td>'+(a.id===me.id?'Current account':'<button class="small-btn" data-id="'+a.id+'" data-status="'+(a.status==='active'?'suspended':'active')+'">'+(a.status==='active'?'Suspend':'Activate')+'</button>')+'</td></tr>').join('')+'</tbody></table>';document.querySelectorAll('[data-id]').forEach(b=>b.addEventListener('click',async()=>{try{await api('/api/v2/admin/users/'+b.dataset.id,{method:'PATCH',body:JSON.stringify({status:b.dataset.status})});await loadAdmins();}catch(err){alert(err.message);}}));}
+async function loadAdmins(){
+ const data=await api('/api/v2/admin/users');
+ const heading=document.createElement('h3');heading.textContent='Authorised administrators';
+ const table=document.createElement('table');table.className='table';
+ const thead=document.createElement('thead'),headRow=document.createElement('tr');
+ for(const label of ['Name','Email','Role','Status','Action']){const th=document.createElement('th');th.textContent=label;headRow.append(th);}
+ thead.append(headRow);table.append(thead);
+ const tbody=document.createElement('tbody');
+ for(const admin of data.admins){
+  const tr=document.createElement('tr');
+  for(const value of [admin.name,admin.email,admin.role,admin.status]){const td=document.createElement('td');td.textContent=String(value??'');tr.append(td);}
+  const action=document.createElement('td');
+  if(admin.id===me.id){action.textContent='Current account';}
+  else{
+   const button=document.createElement('button');button.className='small-btn';
+   button.textContent=admin.status==='active'?'Suspend':'Activate';
+   button.addEventListener('click',async()=>{
+    button.disabled=true;
+    try{await api('/api/v2/admin/users/'+encodeURIComponent(admin.id),{method:'PATCH',body:JSON.stringify({status:admin.status==='active'?'suspended':'active'})});await loadAdmins();}
+    catch(err){alert(err.message);button.disabled=false;}
+   });
+   action.append(button);
+  }
+  tr.append(action);tbody.append(tr);
+ }
+ table.append(tbody);const root=$('#admins-list');root.replaceChildren(heading,table);
+}
 await loadAdmins();}
 }
 </script></body></html>
