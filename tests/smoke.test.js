@@ -262,3 +262,12 @@ test('standard administrator login route forwards to the new multi-admin portal'
   const login = await readFile(new URL('admin/login.html', root), 'utf8');
   assert.match(login, /location\.replace\('\/admin\/new-login\.html'\)/);
 });
+
+test('administrator password inputs and APIs enforce bounded lengths', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  const login = await readFile(new URL('admin/new-login.html', root), 'utf8');
+  const dashboard = await readFile(new URL('admin/new-dashboard.html', root), 'utf8');
+  assert.match(server, /password\.length > 200/);
+  assert.match(login, /maxlength="200"/);
+  assert.match(dashboard, /maxlength="200"/);
+});
