@@ -34,3 +34,5 @@ jobs:
           node --check scripts/provision-d1.mjs
       - name: Run smoke tests
         run: npm test
+      - name: Build Worker without deploying
+        run: npx wrangler deploy --dry-run
