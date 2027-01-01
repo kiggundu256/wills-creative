@@ -21,7 +21,7 @@ async function loadAdmins(){
  const heading=document.createElement('h3');heading.textContent='Authorised administrators';
  const table=document.createElement('table');table.className='table';
  const thead=document.createElement('thead'),headRow=document.createElement('tr');
- for(const label of ['Name','Email','Role','Status','Action']){const th=document.createElement('th');th.textContent=label;headRow.append(th);}
+ for(const label of ['Name','Email','Role','Status','Actions']){const th=document.createElement('th');th.textContent=label;headRow.append(th);}
  thead.append(headRow);table.append(thead);
  const tbody=document.createElement('tbody');
  for(const admin of data.admins){
@@ -30,18 +30,38 @@ async function loadAdmins(){
   const action=document.createElement('td');
   if(admin.id===me.id){action.textContent='Current account';}
   else{
-   const button=document.createElement('button');button.className='small-btn';
-   button.textContent=admin.status==='active'?'Suspend':'Activate';
-   button.addEventListener('click',async()=>{
-    button.disabled=true;
+   const suspend=document.createElement('button');suspend.className='small-btn';
+   suspend.textContent=admin.status==='active'?'Suspend':'Activate';
+   suspend.addEventListener('click',async()=>{
+    suspend.disabled=true;
     try{await api('/api/v2/admin/users/'+encodeURIComponent(admin.id),{method:'PATCH',body:JSON.stringify({status:admin.status==='active'?'suspended':'active'})});await loadAdmins();}
-    catch(err){alert(err.message);button.disabled=false;}
+    catch(err){alert(err.message);suspend.disabled=false;}
    });
-   action.append(button);
+   action.append(suspend);
+   const details=document.createElement('details');details.style.marginTop='8px';
+   const summary=document.createElement('summary');summary.textContent='Manage access';summary.style.cursor='pointer';details.append(summary);
+   const form=document.createElement('form');form.style.minWidth='230px';form.style.padding='10px 0';
+   const roleLabel=document.createElement('label');roleLabel.textContent='Role';
+   const role=document.createElement('select');role.name='role';
+   for(const [value,label] of [['admin','Admin'],['editor','Editor'],['owner','Owner']]){const option=document.createElement('option');option.value=value;option.textContent=label;role.append(option);}
+   role.value=admin.role;roleLabel.append(role);form.append(roleLabel);
+   const grants=document.createElement('div');grants.className='permissions';
+   for(const permission of permissions.filter(p=>!['admins.manage','security.view'].includes(p))){
+    const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.name='permissions';input.value=permission;input.checked=(admin.permissions||[]).includes(permission);label.append(input,document.createTextNode(' '+labels[permission]));grants.append(label);
+   }
+   form.append(grants);
+   const save=document.createElement('button');save.type='submit';save.className='small-btn';save.textContent='Save access';form.append(save);
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();save.disabled=true;
+    try{await api('/api/v2/admin/users/'+encodeURIComponent(admin.id),{method:'PATCH',body:JSON.stringify({role:role.value,permissions:[...form.querySelectorAll('input[name="permissions"]:checked')].map(input=>input.value)})});await loadAdmins();}
+    catch(err){alert(err.message);save.disabled=false;}
+   });
+   details.append(form);action.append(details);
   }
   tr.append(action);tbody.append(tr);
  }
  table.append(tbody);const root=$('#admins-list');root.replaceChildren(heading,table);
+}
 }
 await loadAdmins();}
 }
