@@ -50,11 +50,11 @@ async function requireAdmin(req, res, next) {
       else if (path === '/api/admin/summary' && method === 'GET') requiredPermissions = ['dashboard.view'];
       else if (path === '/api/admin/projects' && method === 'GET') requiredPermissions = ['projects.view','projects.manage'];
       else if (path === '/api/admin/projects' && method === 'POST') requiredPermissions = ['projects.manage'];
-      else if (/^\\/api\\/admin\\/projects\\/\\d+$/.test(path) && ['PUT','DELETE'].includes(method)) requiredPermissions = ['projects.manage'];
+      else if (path.startsWith('/api/admin/projects/') && /^\d+$/.test(path.slice('/api/admin/projects/'.length)) && ['PUT','DELETE'].includes(method)) requiredPermissions = ['projects.manage'];
       else if (path === '/api/admin/enquiries' && method === 'GET') requiredPermissions = ['enquiries.view','enquiries.manage'];
-      else if (/^\\/api\\/admin\\/enquiries\\/\\d+$/.test(path) && method === 'PATCH') requiredPermissions = ['enquiries.manage'];
+      else if (path.startsWith('/api/admin/enquiries/') && /^\d+$/.test(path.slice('/api/admin/enquiries/'.length)) && method === 'PATCH') requiredPermissions = ['enquiries.manage'];
       else if (path === '/api/admin/services' && method === 'GET') requiredPermissions = ['services.manage'];
-      else if (/^\\/api\\/admin\\/services\\/\\d+$/.test(path) && method === 'PUT') requiredPermissions = ['services.manage'];
+      else if (path.startsWith('/api/admin/services/') && /^\d+$/.test(path.slice('/api/admin/services/'.length)) && method === 'PUT') requiredPermissions = ['services.manage'];
       else if (path === '/api/admin/settings' && method === 'GET') requiredPermissions = ['settings.manage'];
       else if (path === '/api/admin/settings' && method === 'PUT') requiredPermissions = ['settings.manage'];
       if (requiredPermissions === null) return jsonError(res, 403, 'This administrator action is not enabled.');
