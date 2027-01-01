@@ -64,7 +64,20 @@ async function loadAdmins(){
     try{await api('/api/v2/admin/users/'+encodeURIComponent(admin.id),{method:'PATCH',body:JSON.stringify({role:role.value,permissions:[...form.querySelectorAll('input[name="permissions"]:checked')].map(input=>input.value)})});await loadAdmins();}
     catch(err){alert(err.message);save.disabled=false;}
    });
-   details.append(form);action.append(details);
+   details.append(form);
+   const resetForm=document.createElement('form');resetForm.style.minWidth='230px';resetForm.style.padding='10px 0';resetForm.style.borderTop='1px solid var(--line)';
+   const resetLabel=document.createElement('label');resetLabel.textContent='Set temporary password (12+ characters)';
+   const resetInput=document.createElement('input');resetInput.type='password';resetInput.minLength=12;resetInput.maxLength=200;resetInput.required=true;resetInput.autocomplete='new-password';resetInput.style.width='100%';resetLabel.append(resetInput);resetForm.append(resetLabel);
+   const resetButton=document.createElement('button');resetButton.type='submit';resetButton.className='small-btn';resetButton.textContent='Reset password';resetForm.append(resetButton);
+   resetForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!confirm('Set a temporary password and sign this administrator out of every device?'))return;
+    resetButton.disabled=true;
+    try{const result=await api('/api/v2/admin/users/'+encodeURIComponent(admin.id)+'/reset-password',{method:'POST',body:JSON.stringify({temporaryPassword:resetInput.value})});alert(result.message);resetForm.reset();}
+    catch(err){alert(err.message);}
+    finally{resetButton.disabled=false;}
+   });
+   details.append(resetForm);action.append(details);
   }
   tr.append(action);tbody.append(tr);
  }
