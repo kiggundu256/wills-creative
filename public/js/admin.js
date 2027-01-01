@@ -10,6 +10,7 @@ const api = async (path, options = {}) => {
 };
 
 let authenticated = false;
+let v2Access = null;
 try {
   await api('/api/admin/session');
   authenticated = true;
@@ -17,14 +18,31 @@ try {
   location.replace('/admin/login.html');
 }
 
+let mustChangePassword = false;
 if (authenticated) {
+  try {
+    const access = await api('/api/v2/admin/auth/me');
+    v2Access = access.admin;
+    mustChangePassword = !!access.admin.must_change_password;
+    if (access.admin.role === 'owner' && !mustChangePassword) $('#admin-management-link').hidden = false;
+  } catch { /* Legacy administrator session. */ }
+  if (mustChangePassword) location.replace('/admin/new-dashboard.html');
+}
+
+if (authenticated && !mustChangePassword) {
   const tabs = ['overview', 'projects', 'services', 'enquiries', 'settings'];
-  document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
-    document.querySelectorAll('[data-tab]').forEach(item => item.classList.toggle('active', item === button));
-    tabs.forEach(tab => $(`#tab-${tab}`).classList.toggle('active', tab === button.dataset.tab));
-    $('#page-title').textContent = button.textContent;
-    loadTab(button.dataset.tab);
-  }));
+  const tabPermissions = { overview: ['dashboard.view'], projects: ['projects.view','projects.manage'], services: ['services.manage'], enquiries: ['enquiries.view','enquiries.manage'], settings: ['settings.manage'] };
+  const hasPermission = permission => !v2Access || v2Access.role === 'owner' || (v2Access.permissions || []).includes(permission);
+  document.querySelectorAll('[data-tab]').forEach(button => {
+    const permitted = tabPermissions[button.dataset.tab].some(hasPermission);
+    button.hidden = !permitted;
+    if (permitted) button.addEventListener('click', () => {
+      document.querySelectorAll('[data-tab]').forEach(item => item.classList.toggle('active', item === button));
+      tabs.forEach(tab => $(`#tab-${tab}`).classList.toggle('active', tab === button.dataset.tab));
+      $('#page-title').textContent = button.textContent;
+      loadTab(button.dataset.tab);
+    });
+  });
 
   $('#logout').addEventListener('click', async () => {
     try { await api('/api/admin/logout', { method: 'POST' }); }
@@ -51,8 +69,10 @@ if (authenticated) {
   async function loadProjects() {
     const data = await api('/api/admin/projects');
     const rows = data.projects || [];
-    $('#projects-list').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Project</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(project => `<tr><td>${esc(project.title)}</td><td>${esc(project.category)}</td><td>${esc(project.status)}</td><td><button class="small-btn" data-edit="${project.id}">Edit</button> <button class="small-btn" data-delete="${project.id}">Delete</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No projects yet. Add your first project.</p>';
-    rows.forEach(project => {
+    const canManageProjects = hasPermission('projects.manage');
+    $('#new-project').hidden = !canManageProjects;
+    $('#projects-list').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Project</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(project => `<tr><td>${esc(project.title)}</td><td>${esc(project.category)}</td><td>${esc(project.status)}</td><td>${canManageProjects ? `<button class="small-btn" data-edit="${project.id}">Edit</button> <button class="small-btn" data-delete="${project.id}">Delete</button>` : 'View only'}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No projects yet. Add your first project.</p>';
+    if (canManageProjects) rows.forEach(project => {
       $(`[data-edit="${project.id}"]`)?.addEventListener('click', () => editProject(project));
       $(`[data-delete="${project.id}"]`)?.addEventListener('click', async () => {
         if (confirm(`Delete ${project.title}?`)) {
@@ -94,8 +114,9 @@ if (authenticated) {
   async function loadEnquiries() {
     const data = await api('/api/admin/enquiries');
     const rows = data.enquiries || [];
-    $('#enquiries-list').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Name</th><th>Service</th><th>Message</th><th>Status</th><th>Update</th></tr></thead><tbody>${rows.map(item => `<tr><td>${esc(item.name)}<br>${esc(item.email)}</td><td>${esc(item.service)}</td><td>${esc(item.message)}</td><td>${esc(item.status)}</td><td><select data-status="${item.id}"><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In discussion</option><option value="converted">Converted</option><option value="closed">Closed</option></select><button class="small-btn" data-save-enquiry="${item.id}">Save</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty">No enquiries received yet.</p>';
-    rows.forEach(item => {
+    const canManageEnquiries = hasPermission('enquiries.manage');
+    $('#enquiries-list').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Name</th><th>Service</th><th>Message</th><th>Status</th><th>Update</th></tr></thead><tbody>${rows.map(item => `<tr><td>${esc(item.name)}<br>${esc(item.email)}</td><td>${esc(item.service)}</td><td>${esc(item.message)}</td><td>${esc(item.status)}</td><td>${canManageEnquiries ? `<select data-status="${item.id}"><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In discussion</option><option value="converted">Converted</option><option value="closed">Closed</option></select><button class="small-btn" data-save-enquiry="${item.id}">Save</button>` : 'View only'}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No enquiries received yet.</p>';
+    if (canManageEnquiries) rows.forEach(item => {
       const select = $(`[data-status="${item.id}"]`);
       if (select) select.value = item.status;
       $(`[data-save-enquiry="${item.id}"]`)?.addEventListener('click', async () => {
@@ -149,6 +170,16 @@ if (authenticated) {
     } catch (error) { console.error(error); alert(error.message); }
   }
 
-  try { await loadOverview(); }
-  catch (error) { console.error(error); alert(error.message); }
+  const firstAllowedTab = tabs.find(tab => !document.querySelector(`[data-tab="${tab}"]`).hidden);
+  if (firstAllowedTab) {
+    const firstButton = document.querySelector(`[data-tab="${firstAllowedTab}"]`);
+    document.querySelectorAll('[data-tab]').forEach(item => item.classList.toggle('active', item === firstButton));
+    tabs.forEach(tab => $(`#tab-${tab}`).classList.toggle('active', tab === firstAllowedTab));
+    $('#page-title').textContent = firstButton.textContent;
+    await loadTab(firstAllowedTab);
+  } else {
+    $('#page-title').textContent = 'Account';
+    $('#tab-overview').innerHTML = '<div class="panel"><p class="empty">Your account has no website-content permissions. Contact the Owner if you need access.</p></div>';
+    $('#tab-overview').classList.add('active');
+  }
 }

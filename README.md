@@ -8,7 +8,8 @@ A responsive creative-agency website and private administration dashboard built 
 - Responsive dark visual identity with champagne-gold accents.
 - Portfolio project loading, category filtering and safe image URL handling.
 - Enquiry form with server-side validation and D1-backed request throttling.
-- Private administrator login and eight-hour server-side sessions.
+- Legacy administrator login retains its eight-hour sessions during transition.
+- New multi-administrator sessions persist until explicit logout, account suspension, password change or Owner revocation.
 - Dashboard for projects, services, enquiries and website settings.
 - D1 migrations, smoke tests and a GitHub Actions verification workflow.
 
@@ -69,11 +70,31 @@ The repository intentionally does **not** contain a fabricated D1 database ID. B
 ## Security notes
 
 - Password hashes are never stored in source code.
-- Administrator sessions use an HttpOnly, Secure, SameSite=Lax cookie and server-side expiry.
+- Legacy administrator sessions expire after eight hours. New multi-administrator sessions have no database expiry and use a Secure, HttpOnly, SameSite=Lax browser cookie renewed during authenticated activity (browsers may impose their own cookie-lifetime limits).
+- Owners can revoke every session belonging to another administrator; suspension and password changes also revoke sessions.
 - Login throttling is tracked by email and client IP; public enquiry submissions are throttled by client IP.
 - Mutating API requests with a supplied Origin header are restricted to the request host.
 - Project and social media URLs are restricted to HTTPS before storage.
 - `.dev.vars`, environment files and generated local directories are excluded from Git.
+
+## Multi-administrator system (staged rollout)
+
+The new multi-administrator portal is being developed on `feature/multi-admin-login`. It adds Owner, Admin and Editor roles, permission-scoped access to the existing content dashboard, account suspension, password changes, persistent sessions, Owner-controlled session revocation and audit records.
+
+The new system is intentionally isolated from production until it has passed testing. Its D1 schema is in `migrations/0003_admin_v2.sql`, followed by `migrations/0004_persistent_admin_sessions.sql`; do not apply these migrations to the production database until the rollout is explicitly approved.
+
+### Recovery and cost controls
+
+Email-based password recovery is intentionally disabled; the Worker has no email-sending binding and requires no custom email domain. An Owner can reset another administrator's temporary password in the dashboard. That action revokes all of the administrator's sessions and requires a password change at the next sign-in.
+
+For Owner-account recovery, the manual GitHub Actions workflow **Bootstrap or Recover Wills Creative Owner** can create the first Owner or recover an existing Owner. Configure these repository Actions secrets first:
+- `CLOUDFLARE_API_TOKEN` with D1 Edit permission.
+- `CLOUDFLARE_ACCOUNT_ID`.
+- `WC_ADMIN_EMAIL`.
+- `WC_ADMIN_PASSWORD` (at least 14 characters and no more than 200).
+- `WC_ADMIN_NAME` (optional).
+
+The workflow reads the D1 database ID from `wrangler.jsonc`. Recovery revokes all Owner sessions and forces a password change at next sign-in. It does not deploy the Worker, upgrade a plan or use a paid email service. Run it only after the v2 D1 migrations have been applied.
 
 ## Content still required before public launch
 

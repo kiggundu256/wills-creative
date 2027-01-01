@@ -15,19 +15,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Report dependency security advisories
+        run: |
+          npm audit --json > npm-audit.json || true
+          node -e "const a=require('./npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, 'direct='+v.isDirect, 'range='+v.range, 'via='+JSON.stringify((v.via||[]).map(x=>typeof x==='string'?x:{name:x.name,title:x.title,url:x.url,range:x.range})), 'fix='+JSON.stringify(v.fixAvailable)); console.log('Totals:', JSON.stringify(a.metadata?.vulnerabilities||{}))"
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Validate D1 migrations against a local database
+        run: npx wrangler d1 migrations apply wills-creative-db --local
       - name: Check JavaScript syntax
         run: |
           node --check src/index.js
+          node --check src/admin-v2.js
+          node scripts/check-inline-admin.mjs
           node --check public/js/site.js
           node --check public/js/admin.js
           node --check scripts/check-deploy-config.mjs
           node --check scripts/provision-d1.mjs
       - name: Run smoke tests
         run: npm test
+      - name: Build Worker without deploying
+        run: npx wrangler deploy --dry-run
