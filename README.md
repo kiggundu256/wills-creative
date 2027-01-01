@@ -8,7 +8,8 @@ A responsive creative-agency website and private administration dashboard built 
 - Responsive dark visual identity with champagne-gold accents.
 - Portfolio project loading, category filtering and safe image URL handling.
 - Enquiry form with server-side validation and D1-backed request throttling.
-- Private administrator login and eight-hour server-side sessions.
+- Legacy administrator login retains its eight-hour sessions during transition.
+- New multi-administrator sessions persist until explicit logout, account suspension, password change or Owner revocation.
 - Dashboard for projects, services, enquiries and website settings.
 - D1 migrations, smoke tests and a GitHub Actions verification workflow.
 
@@ -69,7 +70,8 @@ The repository intentionally does **not** contain a fabricated D1 database ID. B
 ## Security notes
 
 - Password hashes are never stored in source code.
-- Administrator sessions use an HttpOnly, Secure, SameSite=Lax cookie and server-side expiry.
+- Legacy administrator sessions expire after eight hours. New multi-administrator sessions have no database expiry and use a Secure, HttpOnly, SameSite=Lax browser cookie renewed during authenticated activity (browsers may impose their own cookie-lifetime limits).
+- Owners can revoke every session belonging to another administrator; suspension and password changes also revoke sessions.
 - Login throttling is tracked by email and client IP; public enquiry submissions are throttled by client IP.
 - Mutating API requests with a supplied Origin header are restricted to the request host.
 - Project and social media URLs are restricted to HTTPS before storage.
@@ -77,9 +79,9 @@ The repository intentionally does **not** contain a fabricated D1 database ID. B
 
 ## Multi-administrator system (staged rollout)
 
-The new multi-administrator portal is being developed on `feature/multi-admin-login`. It adds Owner, Admin and Editor roles, permission-scoped access to the existing content dashboard, account suspension, password changes, one-time password recovery links and audit records.
+The new multi-administrator portal is being developed on `feature/multi-admin-login`. It adds Owner, Admin and Editor roles, permission-scoped access to the existing content dashboard, account suspension, password changes, persistent sessions, Owner-controlled session revocation and audit records.
 
-The new system is intentionally isolated from production until it has passed testing. Its D1 schema is in `migrations/0003_admin_v2.sql`; do not apply this migration to the production database until the rollout is explicitly approved.
+The new system is intentionally isolated from production until it has passed testing. Its D1 schema is in `migrations/0003_admin_v2.sql`, followed by `migrations/0004_persistent_admin_sessions.sql`; do not apply these migrations to the production database until the rollout is explicitly approved.
 
 ### Cloudflare-native password recovery
 
