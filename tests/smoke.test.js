@@ -228,6 +228,7 @@ test('Owner can revoke another administrator’s persistent sessions and session
 test('new login clearly explains persistent sessions and does not offer unavailable email recovery', async () => {
   const login = await readFile(new URL('public/admin/new-login.html', root), 'utf8');
   assert.match(login, /session stays active until you log out or the Owner revokes it/);
+  assert.match(login, /fetch\('\/api\/v2\/admin\/auth\/me'\)/);
   assert.doesNotMatch(login, /Forgot your password/);
 });
 
@@ -236,4 +237,14 @@ test('legacy and new session lifetimes remain separate during rollout', async ()
   assert.match(server, /LEGACY_SESSION_SECONDS = 60 \* 60 \* 8/);
   assert.match(server, /SESSION_COOKIE_SECONDS = 400 \* 24 \* 60 \* 60/);
   assert.match(server, /Max-Age=\$\{LEGACY_SESSION_SECONDS\}/);
+});
+
+test('Owner bootstrap and password recovery are available as a manual no-deploy workflow', async () => {
+  const workflow = await readFile(new URL('.github/workflows/manage-owner-v2.yml', repoRoot), 'utf8');
+  assert.match(workflow, /workflow_dispatch/);
+  assert.match(workflow, /bootstrap/);
+  assert.match(workflow, /recover/);
+  assert.match(workflow, /admin_v2_sessions WHERE admin_id=\?/);
+  assert.match(workflow, /must_change_password=1/);
+  assert.match(workflow, /No Worker deployment, plan upgrade or paid service was triggered/);
 });
