@@ -226,7 +226,7 @@ test('Owner can revoke another administrator’s persistent sessions and session
 });
 
 test('new login clearly explains persistent sessions and does not offer unavailable email recovery', async () => {
-  const login = await readFile(new URL('public/admin/new-login.html', root), 'utf8');
+  const login = await readFile(new URL('admin/new-login.html', root), 'utf8');
   assert.match(login, /session stays active until you log out or the Owner revokes it/);
   assert.match(login, /fetch\('\/api\/v2\/admin\/auth\/me'\)/);
   assert.doesNotMatch(login, /Forgot your password/);
