@@ -25,7 +25,7 @@ jobs:
       - name: Report dependency security advisories
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, 'direct='+v.isDirect, 'fix='+JSON.stringify(v.fixAvailable)); console.log('Totals:', JSON.stringify(a.metadata?.vulnerabilities||{}))"
+          node -e "const a=require('./npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, 'direct='+v.isDirect, 'range='+v.range, 'via='+JSON.stringify((v.via||[]).map(x=>typeof x==='string'?x:{name:x.name,title:x.title,url:x.url,range:x.range})), 'fix='+JSON.stringify(v.fixAvailable)); console.log('Totals:', JSON.stringify(a.metadata?.vulnerabilities||{}))"
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Validate D1 migrations against a local database
