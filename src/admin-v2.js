@@ -1,4 +1,5 @@
-const SESSION_SECONDS = 60 * 60 * 8;
+// Browser cookies are commonly capped at 400 days; refresh this persistent cookie on authenticated activity.
+const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 const RESET_SECONDS = 60 * 30;
 const COOKIE = 'wc_admin_v2';
 const ALL_PERMISSIONS = [
@@ -41,7 +42,7 @@ function cookie(req) {
   const item = (req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(COOKIE + '='));
   return item ? decodeURIComponent(item.slice(COOKIE.length + 1)) : '';
 }
-function setCookie(res, value, age = SESSION_SECONDS) {
+function setCookie(res, value, age = SESSION_COOKIE_SECONDS) {
   res.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`);
 }
 function clearCookie(res) { setCookie(res, '', 0); }
@@ -57,7 +58,7 @@ async function getAdmin(req, db) {
   const idHash = await hashToken(raw);
   return db.prepare(`SELECT u.id,u.name,u.email,u.role,u.status,u.must_change_password,s.expires_at
     FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id
-    WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`)
+    WHERE s.id_hash=? AND (s.expires_at IS NULL OR s.expires_at>?) AND u.status='active'`)
     .bind(idHash, Math.floor(Date.now() / 1000)).first();
 }
 async function sendRecoveryEmail(env, to, link) {
@@ -78,6 +79,8 @@ export function registerAdminV2(app, env, db) {
     try {
       req.adminV2 = await getAdmin(req, db);
       if (!req.adminV2) return fail(res, 401, 'Please sign in to the new administrator portal.');
+      // Renew the persistent browser cookie on activity; the database session itself has no expiry.
+      setCookie(res, cookie(req));
       next();
     } catch { fail(res, 500, 'Unable to verify administrator session.'); }
   };
@@ -117,9 +120,9 @@ export function registerAdminV2(app, env, db) {
       return fail(res, 401, 'Email or password is incorrect.');
     }
     await db.prepare('DELETE FROM login_attempts WHERE email=? OR ip=?').bind(email, ip).run();
-    const raw = randomToken(), expires = now + SESSION_SECONDS;
-    await db.prepare('INSERT INTO admin_v2_sessions(id_hash,admin_id,expires_at) VALUES(?,?,?)')
-      .bind(await hashToken(raw), admin.id, expires).run();
+    const raw = randomToken();
+    await db.prepare('INSERT INTO admin_v2_sessions(id_hash,admin_id,expires_at) VALUES(?,?,NULL)')
+      .bind(await hashToken(raw), admin.id).run();
     setCookie(res, raw);
     res.json({ ok: true, admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role, mustChangePassword: !!admin.must_change_password } });
   });
@@ -144,8 +147,8 @@ export function registerAdminV2(app, env, db) {
       .bind(await passwordHash(next), req.adminV2.id).run();
     await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(req.adminV2.id).run();
     const raw = randomToken();
-    await db.prepare('INSERT INTO admin_v2_sessions(id_hash,admin_id,expires_at) VALUES(?,?,?)')
-      .bind(await hashToken(raw), req.adminV2.id, Math.floor(Date.now()/1000)+SESSION_SECONDS).run();
+    await db.prepare('INSERT INTO admin_v2_sessions(id_hash,admin_id,expires_at) VALUES(?,?,NULL)')
+      .bind(await hashToken(raw), req.adminV2.id).run();
     setCookie(res, raw); await audit(db, req.adminV2.id, req.adminV2.id, 'password.changed');
     res.json({ ok: true });
   });
