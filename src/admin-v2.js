@@ -126,7 +126,9 @@ export function registerAdminV2(app, env, db) {
 
   app.post('/api/v2/admin/auth/logout', authenticated, async (req, res) => {
     await db.prepare('DELETE FROM admin_v2_sessions WHERE id_hash=?').bind(await hashToken(cookie(req))).run();
-    clearCookie(res); res.json({ ok: true });
+    clearCookie(res);
+    res.append('Set-Cookie', 'wc_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+    res.json({ ok: true });
   });
   app.get('/api/v2/admin/auth/me', authenticated, async (req, res) => {
     const permissions = req.adminV2.role === 'owner' ? OWNER_PERMISSIONS :
