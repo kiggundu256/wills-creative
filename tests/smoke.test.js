@@ -147,3 +147,12 @@ test('new administrator sessions take precedence over legacy sessions and unknow
   assert.match(server, /if \(requiredPermissions === null\) return jsonError\(res, 403/);
   assert.match(server, /projects\\/\\d\+\$\.test\(path\)/);
 });
+
+
+test('failed password recovery delivery invalidates the unsent token and records delivery outcome', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.match(server, /password\.reset_email_sent/);
+  assert.match(server, /password\.reset_email_failed/);
+  assert.match(server, /DELETE FROM admin_password_resets WHERE token_hash=\? AND used_at IS NULL/);
+  assert.match(server, /DELETE FROM admin_recovery_attempts WHERE attempted_at<\?/);
+});
