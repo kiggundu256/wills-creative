@@ -28,6 +28,7 @@ jobs:
         run: |
           node --check src/index.js
           node --check src/admin-v2.js
+          node scripts/check-inline-admin.mjs
           node --check public/js/site.js
           node --check public/js/admin.js
           node --check scripts/check-deploy-config.mjs
