@@ -93,13 +93,12 @@ export function registerAdminV2(app, env, db) {
   app.post('/api/v2/admin/bootstrap-owner', async (req, res) => {
     const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!env.ADMIN_V2_SETUP_TOKEN || !supplied || !constantTimeEqual(supplied, String(env.ADMIN_V2_SETUP_TOKEN))) return fail(res,403,'Owner setup authorization is invalid.');
-    const existing = await db.prepare('SELECT COUNT(*) AS count FROM admin_users').first();
-    if (existing.count) return fail(res,409,'The new administrator system has already been initialized.');
     const name = clean(req.body?.name,100), email = clean(req.body?.email,160).toLowerCase(), password = String(req.body?.password || '');
     if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) return fail(res,400,'Provide owner name, valid email and a password of at least 12 characters.');
     try {
-      await db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password) VALUES(?,?,?,'owner',0)")
+      const created = await db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password) SELECT ?,?,?,'owner',0 WHERE NOT EXISTS (SELECT 1 FROM admin_users)")
         .bind(name,email,await passwordHash(password)).run();
+      if (!created.meta.changes) return fail(res,409,'The new administrator system has already been initialized.');
       await audit(db,null,null,'owner.initialized',{email});
       res.status(201).json({ok:true,message:'Owner account created. Remove ADMIN_V2_SETUP_TOKEN from Worker secrets.'});
     } catch { fail(res,409,'Could not create the initial Owner account.'); }
@@ -212,12 +211,18 @@ export function registerAdminV2(app, env, db) {
     const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions)].filter(x => ALL_PERMISSIONS.includes(x) && !['admins.manage','security.view'].includes(x)) : [];
     if (!name || !/^\S+@\S+\.\S+$/.test(email) || !role || password.length < 12) return fail(res, 400, 'Provide a name, valid email, Admin or Editor role, and a temporary password of at least 12 characters.');
     try {
-      const result = await db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password,created_by) VALUES(?,?,?,?,1,?)")
-        .bind(name,email,await passwordHash(password),role,req.adminV2.id).run();
-      for (const permission of permissions) await db.prepare('INSERT INTO admin_user_permissions(admin_id,permission) VALUES(?,?)').bind(result.meta.last_row_id,permission).run();
-      await audit(db,req.adminV2.id,result.meta.last_row_id,'admin.created',{role,permissions});
-      res.status(201).json({ok:true,id:result.meta.last_row_id});
-    } catch { fail(res,409,'An administrator with that email may already exist.'); }
+      const statements = [
+        db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password,created_by) VALUES(?,?,?,?,1,?)")
+          .bind(name,email,await passwordHash(password),role,req.adminV2.id),
+        ...permissions.map(permission => db.prepare('INSERT INTO admin_user_permissions(admin_id,permission) SELECT id,? FROM admin_users WHERE email=?')
+          .bind(permission,email)),
+        db.prepare("INSERT INTO admin_audit_logs(actor_id,target_admin_id,action,details) SELECT ?,id,'admin.created',? FROM admin_users WHERE email=?")
+          .bind(req.adminV2.id,JSON.stringify({role,permissions}),email)
+      ];
+      await db.batch(statements);
+      const created = await db.prepare('SELECT id FROM admin_users WHERE email=?').bind(email).first();
+      res.status(201).json({ok:true,id:created.id});
+    } catch { fail(res,409,'Could not create administrator. Check that the email is not already registered.'); }
   });
   app.patch('/api/v2/admin/users/:id', authenticated, permitted('admins.manage'), async (req, res) => {
     const id = Number(req.params.id), target = await db.prepare('SELECT id,role,status FROM admin_users WHERE id=?').bind(id).first();
