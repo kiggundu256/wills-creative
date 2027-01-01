@@ -15,7 +15,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Cache-Control', req.path.startsWith('/api/admin') ? 'no-store' : 'no-cache');
+  res.setHeader('Cache-Control', req.path.startsWith('/api/') ? 'no-store' : 'no-cache');
   next();
 });
 
@@ -36,11 +36,34 @@ function clearSessionCookie(res) {
 }
 async function requireAdmin(req, res, next) {
   try {
-    const token = cookieValue(req.headers.cookie, COOKIE);
-    if (!token) return jsonError(res, 401, 'Please sign in.');
-    const session = await db().prepare(`SELECT admins.id, admins.email FROM sessions JOIN admins ON admins.id=sessions.admin_id WHERE sessions.id=? AND sessions.expires_at>?`).bind(token, Math.floor(Date.now() / 1000)).first();
+    const legacyToken = cookieValue(req.headers.cookie, COOKIE);
+    if (legacyToken) {
+      const legacy = await db().prepare(`SELECT admins.id, admins.email FROM sessions JOIN admins ON admins.id=sessions.admin_id WHERE sessions.id=? AND sessions.expires_at>?`).bind(legacyToken, Math.floor(Date.now() / 1000)).first();
+      if (legacy) { req.admin = legacy; req.adminAuthVersion = 1; return next(); }
+    }
+    const v2Token = cookieValue(req.headers.cookie, 'wc_admin_v2');
+    if (!v2Token) return jsonError(res, 401, 'Please sign in.');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v2Token));
+    const tokenHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    const now = Math.floor(Date.now() / 1000);
+    const session = await db().prepare(`SELECT u.id,u.email,u.role FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now).first();
     if (!session) return jsonError(res, 401, 'Your session has expired. Please sign in again.');
-    req.admin = session;
+    const path = req.path, method = req.method;
+    let permission = null;
+    if (path === '/api/admin/summary') permission = 'dashboard.view';
+    else if (path === '/api/admin/projects') permission = method === 'GET' ? 'projects.view' : 'projects.manage';
+    else if (path.startsWith('/api/admin/projects/')) permission = 'projects.manage';
+    else if (path === '/api/admin/enquiries') permission = method === 'GET' ? 'enquiries.view' : 'enquiries.manage';
+    else if (path.startsWith('/api/admin/enquiries/')) permission = 'enquiries.manage';
+    else if (path === '/api/admin/services' || path.startsWith('/api/admin/services/')) permission = 'services.manage';
+    else if (path === '/api/admin/settings') permission = 'settings.manage';
+    if (session.role !== 'owner' && permission) {
+      const allowed = await db().prepare('SELECT 1 AS allowed FROM admin_user_permissions WHERE admin_id=? AND permission=?').bind(session.id, permission).first();
+      if (!allowed) return jsonError(res, 403, 'You do not have permission to perform this action.');
+    }
+    req.admin = { id: session.id, email: session.email };
+    req.adminAuthVersion = 2;
+    req.adminV2Role = session.role;
     next();
   } catch { return jsonError(res, 500, 'Unable to verify administrator session.'); }
 }
@@ -140,8 +163,17 @@ app.post('/api/admin/login', async (req, res) => {
 
 app.get('/api/admin/session', requireAdmin, (req, res) => res.json({ ok: true, admin: req.admin }));
 app.post('/api/admin/logout', requireAdmin, async (req, res) => {
-  await db().prepare('DELETE FROM sessions WHERE id=?').bind(cookieValue(req.headers.cookie, COOKIE)).run();
-  clearSessionCookie(res); res.json({ ok: true });
+  if (req.adminAuthVersion === 2) {
+    const token = cookieValue(req.headers.cookie, 'wc_admin_v2');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+    const tokenHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    await db().prepare('DELETE FROM admin_v2_sessions WHERE id_hash=?').bind(tokenHash).run();
+    res.append('Set-Cookie', 'wc_admin_v2=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0');
+  } else {
+    await db().prepare('DELETE FROM sessions WHERE id=?').bind(cookieValue(req.headers.cookie, COOKIE)).run();
+    clearSessionCookie(res);
+  }
+  res.json({ ok: true });
 });
 
 app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
