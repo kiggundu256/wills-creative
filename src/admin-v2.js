@@ -181,10 +181,13 @@ export function registerAdminV2(app, env, db) {
     if (password.length < 12 || password.length > 200) return fail(res, 400, 'Temporary password must be at least 12 characters.');
     const target = await db.prepare('SELECT id FROM admin_users WHERE id=?').bind(id).first();
     if (!target) return fail(res, 404, 'Administrator not found.');
-    await db.prepare('UPDATE admin_users SET password_hash=?,must_change_password=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')
-      .bind(await passwordHash(password), id).run();
-    await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id).run();
-    await audit(db, req.adminV2.id, id, 'admin.password_reset_by_owner');
+    const hash = await passwordHash(password);
+    await db.batch([
+      db.prepare('UPDATE admin_users SET password_hash=?,must_change_password=1,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(hash, id),
+      db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id),
+      db.prepare('INSERT INTO admin_audit_logs(actor_id,target_admin_id,action,details) VALUES(?,?,?,?)')
+        .bind(req.adminV2.id, id, 'admin.password_reset_by_owner', '{}')
+    ]);
     res.json({ ok: true, message: 'Temporary password set. The administrator must change it at next sign-in.' });
   });
 
