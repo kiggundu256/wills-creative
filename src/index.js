@@ -20,7 +20,7 @@ app.use((req, res, next) => {
 });
 
 const COOKIE = 'wc_session';
-const SESSION_SECONDS = 60 * 60 * 8;
+const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 const jsonError = (res, status, message) => res.status(status).json({ ok: false, error: message });
 const db = () => env.DB;
 
@@ -29,7 +29,7 @@ function cookieValue(header, name) {
   return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
 }
 function setSessionCookie(res, id) {
-  res.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`);
+  res.append('Set-Cookie', `${COOKIE}=${encodeURIComponent(id)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_COOKIE_SECONDS}`);
 }
 function clearSessionCookie(res) {
   res.append('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
@@ -41,8 +41,9 @@ async function requireAdmin(req, res, next) {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v2Token));
       const tokenHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
       const now = Math.floor(Date.now() / 1000);
-      const session = await db().prepare(`SELECT u.id,u.email,u.role FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now).first();
-      if (!session) return jsonError(res, 401, 'Your new administrator session has expired. Please sign in again.');
+      const session = await db().prepare(`SELECT u.id,u.email,u.role,u.must_change_password FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND (s.expires_at IS NULL OR s.expires_at>?) AND u.status='active'`).bind(tokenHash, now).first();
+      if (!session) return jsonError(res, 401, 'Your administrator session is no longer active. Please sign in again.');
+      res.append('Set-Cookie', `wc_admin_v2=${encodeURIComponent(v2Token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_COOKIE_SECONDS}`);
       const path = req.path, method = req.method;
       let requiredPermissions = null;
       if (path === '/api/admin/session' && method === 'GET') requiredPermissions = [];
@@ -58,6 +59,9 @@ async function requireAdmin(req, res, next) {
       else if (path === '/api/admin/settings' && method === 'GET') requiredPermissions = ['settings.manage'];
       else if (path === '/api/admin/settings' && method === 'PUT') requiredPermissions = ['settings.manage'];
       if (requiredPermissions === null) return jsonError(res, 403, 'This administrator action is not enabled.');
+      if (session.must_change_password && !(['GET /api/admin/session','POST /api/admin/logout'].includes(`${method} ${path}`))) {
+        return jsonError(res, 403, 'Change your temporary password before using the administrator dashboard.');
+      }
       if (session.role !== 'owner' && requiredPermissions.length) {
         let allowed = false;
         for (const permission of requiredPermissions) {
@@ -66,7 +70,7 @@ async function requireAdmin(req, res, next) {
         }
         if (!allowed) return jsonError(res, 403, 'You do not have permission to perform this action.');
       }
-      req.admin = { id: session.id, email: session.email };
+      req.admin = { id: session.id, email: session.email, must_change_password: !!session.must_change_password };
       req.adminAuthVersion = 2;
       req.adminV2Role = session.role;
       return next();
