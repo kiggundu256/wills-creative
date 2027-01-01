@@ -89,6 +89,21 @@ export function registerAdminV2(app, env, db) {
     next();
   };
 
+  app.post('/api/v2/admin/bootstrap-owner', async (req, res) => {
+    const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+    if (!env.ADMIN_V2_SETUP_TOKEN || supplied !== env.ADMIN_V2_SETUP_TOKEN) return fail(res,403,'Owner setup authorization is invalid.');
+    const existing = await db.prepare('SELECT COUNT(*) AS count FROM admin_users').first();
+    if (existing.count) return fail(res,409,'The new administrator system has already been initialized.');
+    const name = clean(req.body?.name,100), email = clean(req.body?.email,160).toLowerCase(), password = String(req.body?.password || '');
+    if (!name || !/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 12) return fail(res,400,'Provide owner name, valid email and a password of at least 12 characters.');
+    try {
+      await db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password) VALUES(?,?,?,'owner',0)")
+        .bind(name,email,await passwordHash(password)).run();
+      await audit(db,null,null,'owner.initialized',{email});
+      res.status(201).json({ok:true,message:'Owner account created. Remove ADMIN_V2_SETUP_TOKEN from Worker secrets.'});
+    } catch { fail(res,409,'Could not create the initial Owner account.'); }
+  });
+
   app.post('/api/v2/admin/auth/login', async (req, res) => {
     const email = clean(req.body?.email, 160).toLowerCase(), password = String(req.body?.password || '');
     if (!email || !password) return fail(res, 400, 'Enter your email and password.');
