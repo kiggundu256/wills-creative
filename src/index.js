@@ -36,39 +36,48 @@ function clearSessionCookie(res) {
 }
 async function requireAdmin(req, res, next) {
   try {
-    const legacyToken = cookieValue(req.headers.cookie, COOKIE);
-    if (legacyToken) {
-      const legacy = await db().prepare(`SELECT admins.id, admins.email FROM sessions JOIN admins ON admins.id=sessions.admin_id WHERE sessions.id=? AND sessions.expires_at>?`).bind(legacyToken, Math.floor(Date.now() / 1000)).first();
-      if (legacy) { req.admin = legacy; req.adminAuthVersion = 1; return next(); }
-    }
     const v2Token = cookieValue(req.headers.cookie, 'wc_admin_v2');
-    if (!v2Token) return jsonError(res, 401, 'Please sign in.');
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v2Token));
-    const tokenHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-    const now = Math.floor(Date.now() / 1000);
-    const session = await db().prepare(`SELECT u.id,u.email,u.role FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now).first();
-    if (!session) return jsonError(res, 401, 'Your session has expired. Please sign in again.');
-    const path = req.path, method = req.method;
-    let requiredPermissions = [];
-    if (path === '/api/admin/summary') requiredPermissions = ['dashboard.view'];
-    else if (path === '/api/admin/projects') requiredPermissions = method === 'GET' ? ['projects.view','projects.manage'] : ['projects.manage'];
-    else if (path.startsWith('/api/admin/projects/')) requiredPermissions = ['projects.manage'];
-    else if (path === '/api/admin/enquiries') requiredPermissions = method === 'GET' ? ['enquiries.view','enquiries.manage'] : ['enquiries.manage'];
-    else if (path.startsWith('/api/admin/enquiries/')) requiredPermissions = ['enquiries.manage'];
-    else if (path === '/api/admin/services' || path.startsWith('/api/admin/services/')) requiredPermissions = ['services.manage'];
-    else if (path === '/api/admin/settings') requiredPermissions = ['settings.manage'];
-    if (session.role !== 'owner' && requiredPermissions.length) {
-      let allowed = false;
-      for (const permission of requiredPermissions) {
-        const row = await db().prepare('SELECT 1 AS allowed FROM admin_user_permissions WHERE admin_id=? AND permission=?').bind(session.id, permission).first();
-        if (row) { allowed = true; break; }
+    if (v2Token) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v2Token));
+      const tokenHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+      const now = Math.floor(Date.now() / 1000);
+      const session = await db().prepare(`SELECT u.id,u.email,u.role FROM admin_v2_sessions s JOIN admin_users u ON u.id=s.admin_id WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`).bind(tokenHash, now).first();
+      if (!session) return jsonError(res, 401, 'Your new administrator session has expired. Please sign in again.');
+      const path = req.path, method = req.method;
+      let requiredPermissions = null;
+      if (path === '/api/admin/session' && method === 'GET') requiredPermissions = [];
+      else if (path === '/api/admin/logout' && method === 'POST') requiredPermissions = [];
+      else if (path === '/api/admin/summary' && method === 'GET') requiredPermissions = ['dashboard.view'];
+      else if (path === '/api/admin/projects' && method === 'GET') requiredPermissions = ['projects.view','projects.manage'];
+      else if (path === '/api/admin/projects' && method === 'POST') requiredPermissions = ['projects.manage'];
+      else if (/^\\/api\\/admin\\/projects\\/\\d+$/.test(path) && ['PUT','DELETE'].includes(method)) requiredPermissions = ['projects.manage'];
+      else if (path === '/api/admin/enquiries' && method === 'GET') requiredPermissions = ['enquiries.view','enquiries.manage'];
+      else if (/^\\/api\\/admin\\/enquiries\\/\\d+$/.test(path) && method === 'PATCH') requiredPermissions = ['enquiries.manage'];
+      else if (path === '/api/admin/services' && method === 'GET') requiredPermissions = ['services.manage'];
+      else if (/^\\/api\\/admin\\/services\\/\\d+$/.test(path) && method === 'PUT') requiredPermissions = ['services.manage'];
+      else if (path === '/api/admin/settings' && method === 'GET') requiredPermissions = ['settings.manage'];
+      else if (path === '/api/admin/settings' && method === 'PUT') requiredPermissions = ['settings.manage'];
+      if (requiredPermissions === null) return jsonError(res, 403, 'This administrator action is not enabled.');
+      if (session.role !== 'owner' && requiredPermissions.length) {
+        let allowed = false;
+        for (const permission of requiredPermissions) {
+          const row = await db().prepare('SELECT 1 AS allowed FROM admin_user_permissions WHERE admin_id=? AND permission=?').bind(session.id, permission).first();
+          if (row) { allowed = true; break; }
+        }
+        if (!allowed) return jsonError(res, 403, 'You do not have permission to perform this action.');
       }
-      if (!allowed) return jsonError(res, 403, 'You do not have permission to perform this action.');
+      req.admin = { id: session.id, email: session.email };
+      req.adminAuthVersion = 2;
+      req.adminV2Role = session.role;
+      return next();
     }
-    req.admin = { id: session.id, email: session.email };
-    req.adminAuthVersion = 2;
-    req.adminV2Role = session.role;
-    next();
+    const legacyToken = cookieValue(req.headers.cookie, COOKIE);
+    if (!legacyToken) return jsonError(res, 401, 'Please sign in.');
+    const legacy = await db().prepare(`SELECT admins.id, admins.email FROM sessions JOIN admins ON admins.id=sessions.admin_id WHERE sessions.id=? AND sessions.expires_at>?`).bind(legacyToken, Math.floor(Date.now() / 1000)).first();
+    if (!legacy) return jsonError(res, 401, 'Your session has expired. Please sign in again.');
+    req.admin = legacy;
+    req.adminAuthVersion = 1;
+    return next();
   } catch { return jsonError(res, 500, 'Unable to verify administrator session.'); }
 }
 async function passwordMatches(password, encoded) {
