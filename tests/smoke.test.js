@@ -139,3 +139,11 @@ test('role-specific dashboard hides edit controls from view-only administrators'
   assert.match(script, /canManageEnquiries/);
   assert.match(script, /'View only'/);
 });
+
+
+test('new administrator sessions take precedence over legacy sessions and unknown routes fail closed', async () => {
+  const server = await readFile(new URL('src/index.js', repoRoot), 'utf8');
+  assert.ok(server.indexOf("const v2Token = cookieValue(req.headers.cookie, 'wc_admin_v2')") < server.indexOf("const legacyToken = cookieValue(req.headers.cookie, COOKIE)"));
+  assert.match(server, /if \(requiredPermissions === null\) return jsonError\(res, 403/);
+  assert.match(server, /projects\\/\\d\+\$\.test\(path\)/);
+});
