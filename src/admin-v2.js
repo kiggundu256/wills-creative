@@ -229,6 +229,22 @@ export function registerAdminV2(app, env, db) {
       res.status(201).json({ok:true,id:created.id});
     } catch { fail(res,409,'Could not create administrator. Check that the email is not already registered.'); }
   });
+  app.post('/api/v2/admin/users/:id/reset-password', authenticated, permitted('admins.manage'), async (req, res) => {
+    const id = Number(req.params.id);
+    const password = String(req.body?.temporaryPassword || '');
+    if (!Number.isSafeInteger(id) || id <= 0) return fail(res, 400, 'Invalid administrator account.');
+    if (id === req.adminV2.id) return fail(res, 400, 'Use Change password to update your own password.');
+    if (password.length < 12 || password.length > 200) return fail(res, 400, 'Temporary password must be at least 12 characters.');
+    const target = await db.prepare('SELECT id FROM admin_users WHERE id=?').bind(id).first();
+    if (!target) return fail(res, 404, 'Administrator not found.');
+    await db.prepare('UPDATE admin_users SET password_hash=?,must_change_password=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')
+      .bind(await passwordHash(password), id).run();
+    await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id).run();
+    await db.prepare('DELETE FROM admin_password_resets WHERE admin_id=?').bind(id).run();
+    await audit(db, req.adminV2.id, id, 'admin.password_reset_by_owner');
+    res.json({ ok: true, message: 'Temporary password set. The administrator must change it at next sign-in.' });
+  });
+
   app.post('/api/v2/admin/users/:id/revoke-sessions', authenticated, permitted('admins.manage'), async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id <= 0) return fail(res, 400, 'Invalid administrator account.');
