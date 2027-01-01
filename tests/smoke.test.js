@@ -191,3 +191,9 @@ test('new administrator logout clears both new and legacy browser session cookie
   const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
   assert.match(server, /wc_session=; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=0/);
 });
+
+
+test('Owner-only administrator and security permissions cannot be granted to ordinary accounts', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.match(server, /!\['admins\.view','admins\.manage','security\.view'\]\.includes\(x\)/);
+});
