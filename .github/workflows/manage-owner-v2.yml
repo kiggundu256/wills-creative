@@ -100,20 +100,26 @@ jobs:
             console.log('Initial Owner account created and verified: PASS');
           } else {
             const found = await query(
-              "SELECT id FROM admin_users WHERE email=? AND role='owner' AND status='active'",
+              "SELECT id,password_hash,must_change_password FROM admin_users WHERE email=? AND role='owner' AND status='active'",
               [email]
             );
             if (found?.results?.length !== 1) {
               throw new Error('Expected exactly one active Owner matching WC_ADMIN_EMAIL. No changes made.');
             }
             const id = found.results[0].id;
+            const previousHash = found.results[0].password_hash;
+            const previousMustChange = Number(found.results[0].must_change_password);
             await query(
               'UPDATE admin_users SET password_hash=?,must_change_password=1,updated_at=CURRENT_TIMESTAMP WHERE id=?',
               [hash, id]
             );
             const check = await query('SELECT password_hash,must_change_password FROM admin_users WHERE id=?', [id]);
             if (check?.results?.length !== 1 || check.results[0].password_hash !== hash || Number(check.results[0].must_change_password) !== 1) {
-              throw new Error('Owner password update verification failed.');
+              await query(
+                'UPDATE admin_users SET password_hash=?,must_change_password=? WHERE id=?',
+                [previousHash, previousMustChange, id]
+              );
+              throw new Error('Owner password update verification failed. Previous credentials were restored.');
             }
             await query('DELETE FROM admin_v2_sessions WHERE admin_id=?', [id]);
             await query(
