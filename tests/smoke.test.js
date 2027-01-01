@@ -130,3 +130,12 @@ test('temporary administrator passwords must be changed before opening the conte
   assert.match(script, /must_change_password/);
   assert.match(script, /location\.replace\('\/admin\/new-dashboard\.html'\)/);
 });
+
+
+test('role-specific dashboard hides edit controls from view-only administrators', async () => {
+  const script = await readFile(new URL('js/admin.js', root), 'utf8');
+  assert.match(script, /button\.hidden = !permitted/);
+  assert.match(script, /canManageProjects/);
+  assert.match(script, /canManageEnquiries/);
+  assert.match(script, /'View only'/);
+});
