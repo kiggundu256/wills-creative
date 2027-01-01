@@ -60,19 +60,18 @@ async function getAdmin(req, db) {
     WHERE s.id_hash=? AND s.expires_at>? AND u.status='active'`)
     .bind(idHash, Math.floor(Date.now() / 1000)).first();
 }
-function emailConfig(env) {
-  return env.ADMIN_EMAIL_API_URL && env.ADMIN_EMAIL_API_KEY && env.ADMIN_EMAIL_FROM;
-}
 async function sendRecoveryEmail(env, to, link) {
-  if (!emailConfig(env)) throw new Error('Password recovery email delivery is not configured.');
-  const response = await fetch(env.ADMIN_EMAIL_API_URL, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.ADMIN_EMAIL_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.ADMIN_EMAIL_FROM, to: [to], subject: 'Reset your Wills Creative administrator password',
-      text: `A password reset was requested for your Wills Creative administrator account. Use this one-time link within 30 minutes: ${link}\n\nIf you did not request this, ignore this email.`,
-      html: `<p>A password reset was requested for your Wills Creative administrator account.</p><p><a href="${link}">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>` })
+  if (!env.EMAIL || typeof env.EMAIL.send !== 'function' || !env.ADMIN_EMAIL_FROM) {
+    throw new Error('Cloudflare Email Service is not configured for this Worker.');
+  }
+  const response = await env.EMAIL.send({
+    from: String(env.ADMIN_EMAIL_FROM),
+    to,
+    subject: 'Reset your Wills Creative administrator password',
+    text: `A password reset was requested for your Wills Creative administrator account. Use this one-time link within 30 minutes: ${link}\n\nIf you did not request this, ignore this email.`,
+    html: `<p>A password reset was requested for your Wills Creative administrator account.</p><p><a href="${link}">Reset your password</a></p><p>This one-time link expires in 30 minutes. If you did not request this, ignore this email.</p>`
   });
-  if (!response.ok) throw new Error('Email provider rejected the recovery message.');
+  if (!response || !response.messageId) throw new Error('Cloudflare Email Service did not confirm the recovery message.');
 }
 export function registerAdminV2(app, env, db) {
   const authenticated = async (req, res, next) => {
@@ -163,9 +162,13 @@ export function registerAdminV2(app, env, db) {
       await db.prepare('DELETE FROM admin_password_resets WHERE admin_id=? OR expires_at<?').bind(admin.id, now).run();
       await db.prepare('INSERT INTO admin_password_resets(token_hash,admin_id,expires_at) VALUES(?,?,?)')
         .bind(await hashToken(token), admin.id, now + RESET_SECONDS).run();
-      const base = clean(env.ADMIN_PUBLIC_URL, 300).replace(/\/$/, '');
-      try { await sendRecoveryEmail(env, admin.email, `${base}/admin/new-reset-password.html?token=${token}`); }
-      catch (error) { console.error('Administrator recovery email delivery failed:', error); }
+      try {
+        const base = new URL(String(env.ADMIN_PUBLIC_URL || ''));
+        if (base.protocol !== 'https:') throw new Error('ADMIN_PUBLIC_URL must be an HTTPS URL.');
+        const resetUrl = new URL('/admin/new-reset-password.html', base);
+        resetUrl.searchParams.set('token', token);
+        await sendRecoveryEmail(env, admin.email, resetUrl.toString());
+      } catch (error) { console.error('Administrator recovery email delivery failed:', error); }
       await audit(db, null, admin.id, 'password.reset_requested');
     }
     res.json({ ok: true, message: generic });
