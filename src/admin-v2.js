@@ -86,7 +86,7 @@ export function registerAdminV2(app, env, db) {
     const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!env.ADMIN_V2_SETUP_TOKEN || !supplied || !constantTimeEqual(supplied, String(env.ADMIN_V2_SETUP_TOKEN))) return fail(res,403,'Owner setup authorization is invalid.');
     const name = clean(req.body?.name,100), email = clean(req.body?.email,160).toLowerCase(), password = String(req.body?.password || '');
-    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) return fail(res,400,'Provide owner name, valid email and a password of at least 12 characters.');
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 200) return fail(res,400,'Provide owner name, valid email and a password between 12 and 200 characters.');
     try {
       const created = await db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password) SELECT ?,?,?,'owner',0 WHERE NOT EXISTS (SELECT 1 FROM admin_users)")
         .bind(name,email,await passwordHash(password)).run();
@@ -98,7 +98,7 @@ export function registerAdminV2(app, env, db) {
 
   app.post('/api/v2/admin/auth/login', async (req, res) => {
     const email = clean(req.body?.email, 160).toLowerCase(), password = String(req.body?.password || '');
-    if (!email || !password) return fail(res, 400, 'Enter your email and password.');
+    if (!email || !password || password.length > 200) return fail(res, 400, 'Enter your email and a password of no more than 200 characters.');
     const ip = clean(req.headers['cf-connecting-ip'] || 'unknown', 80);
     const now = Math.floor(Date.now() / 1000);
     const recent = await db.prepare('SELECT COUNT(*) AS count FROM login_attempts WHERE (email=? OR ip=?) AND attempted_at>?').bind(email, ip, now - 900).first();
@@ -158,7 +158,7 @@ export function registerAdminV2(app, env, db) {
     const role = ['admin','editor'].includes(req.body?.role) ? req.body.role : '';
     const password = String(req.body?.temporaryPassword || '');
     const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions)].filter(x => ALL_PERMISSIONS.includes(x) && !['admins.view','admins.manage','security.view'].includes(x)) : [];
-    if (!name || !/^\S+@\S+\.\S+$/.test(email) || !role || password.length < 12) return fail(res, 400, 'Provide a name, valid email, Admin or Editor role, and a temporary password of at least 12 characters.');
+    if (!name || !/^\S+@\S+\.\S+$/.test(email) || !role || password.length < 12 || password.length > 200) return fail(res, 400, 'Provide a name, valid email, Admin or Editor role, and a temporary password between 12 and 200 characters.');
     try {
       const statements = [
         db.prepare("INSERT INTO admin_users(name,email,password_hash,role,must_change_password,created_by) VALUES(?,?,?,?,1,?)")
