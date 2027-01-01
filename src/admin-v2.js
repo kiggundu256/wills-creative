@@ -184,7 +184,6 @@ export function registerAdminV2(app, env, db) {
     await db.prepare('UPDATE admin_users SET password_hash=?,must_change_password=1,updated_at=CURRENT_TIMESTAMP WHERE id=?')
       .bind(await passwordHash(password), id).run();
     await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id).run();
-    await db.prepare('DELETE FROM admin_password_resets WHERE admin_id=?').bind(id).run();
     await audit(db, req.adminV2.id, id, 'admin.password_reset_by_owner');
     res.json({ ok: true, message: 'Temporary password set. The administrator must change it at next sign-in.' });
   });
