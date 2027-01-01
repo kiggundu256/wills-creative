@@ -185,3 +185,9 @@ test('Owner bootstrap is race-safe and administrator creation batches account, p
   assert.ok(server.includes("INSERT INTO admin_user_permissions(admin_id,permission) SELECT id,? FROM admin_users WHERE email=?"));
   assert.ok(server.includes("INSERT INTO admin_audit_logs(actor_id,target_admin_id,action,details) SELECT"));
 });
+
+
+test('new administrator logout clears both new and legacy browser session cookies', async () => {
+  const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
+  assert.match(server, /wc_session=; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=0/);
+});
