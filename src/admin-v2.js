@@ -46,6 +46,7 @@ function setCookie(res, value, age = SESSION_SECONDS) {
 }
 function clearCookie(res) { setCookie(res, '', 0); }
 const fail = (res, status, error) => res.status(status).json({ ok: false, error });
+const constantTimeEqual = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; };
 async function audit(db, actor, target, action, details = {}) {
   await db.prepare('INSERT INTO admin_audit_logs(actor_id,target_admin_id,action,details) VALUES(?,?,?,?)')
     .bind(actor || null, target || null, action, JSON.stringify(details)).run();
@@ -92,7 +93,7 @@ export function registerAdminV2(app, env, db) {
 
   app.post('/api/v2/admin/bootstrap-owner', async (req, res) => {
     const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (!env.ADMIN_V2_SETUP_TOKEN || supplied !== env.ADMIN_V2_SETUP_TOKEN) return fail(res,403,'Owner setup authorization is invalid.');
+    if (!env.ADMIN_V2_SETUP_TOKEN || !supplied || !constantTimeEqual(supplied, String(env.ADMIN_V2_SETUP_TOKEN))) return fail(res,403,'Owner setup authorization is invalid.');
     const existing = await db.prepare('SELECT COUNT(*) AS count FROM admin_users').first();
     if (existing.count) return fail(res,409,'The new administrator system has already been initialized.');
     const name = clean(req.body?.name,100), email = clean(req.body?.email,160).toLowerCase(), password = String(req.body?.password || '');
@@ -173,11 +174,12 @@ export function registerAdminV2(app, env, db) {
     const token = clean(req.body?.token, 128), password = String(req.body?.newPassword || '');
     if (password.length < 12 || password.length > 200) return fail(res, 400, 'Password must be at least 12 characters.');
     const tokenHash = await hashToken(token), now = Math.floor(Date.now()/1000);
-    const reset = await db.prepare('SELECT admin_id FROM admin_password_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>?').bind(tokenHash, now).first();
-    if (!reset) return fail(res, 400, 'This password reset link is invalid or has expired.');
+    const passwordHashValue = await passwordHash(password);
+    const reset = await db.prepare('UPDATE admin_password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>? RETURNING admin_id').bind(now, tokenHash, now).first();
+    if (!reset) return fail(res, 400, 'This password reset link is invalid, expired or already used.');
     await db.prepare('UPDATE admin_users SET password_hash=?,must_change_password=0,updated_at=CURRENT_TIMESTAMP WHERE id=?')
-      .bind(await passwordHash(password), reset.admin_id).run();
-    await db.prepare('UPDATE admin_password_resets SET used_at=? WHERE token_hash=?').bind(now, tokenHash).run();
+      .bind(passwordHashValue, reset.admin_id).run();
+    await db.prepare('DELETE FROM admin_password_resets WHERE admin_id=? AND token_hash<>?').bind(reset.admin_id, tokenHash).run();
     await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(reset.admin_id).run();
     await audit(db, null, reset.admin_id, 'password.reset_completed');
     res.json({ ok: true, message: 'Password updated. Please sign in again.' });
@@ -215,7 +217,7 @@ export function registerAdminV2(app, env, db) {
     if (status === 'suspended') await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id).run();
     if (Array.isArray(req.body?.permissions)) {
       await db.prepare('DELETE FROM admin_user_permissions WHERE admin_id=?').bind(id).run();
-      for (const permission of [...new Set(req.body.permissions)].filter(x=>ALL_PERMISSIONS.includes(x))) {
+      for (const permission of [...new Set(req.body.permissions)].filter(x=>ALL_PERMISSIONS.includes(x) && !['admins.manage','security.view'].includes(x))) {
         await db.prepare('INSERT INTO admin_user_permissions(admin_id,permission) VALUES(?,?)').bind(id,permission).run();
       }
     }
