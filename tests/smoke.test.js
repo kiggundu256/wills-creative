@@ -106,8 +106,8 @@ test('password recovery uses the native Cloudflare Email Service binding only', 
 
 test('new multi-admin sessions can use the existing content dashboard with scoped permissions', async () => {
   const server = await readFile(new URL('src/index.js', repoRoot), 'utf8');
-  const dashboard = await readFile(new URL('public/admin/dashboard.html', root), 'utf8');
-  const script = await readFile(new URL('public/js/admin.js', root), 'utf8');
+  const dashboard = await readFile(new URL('admin/dashboard.html', root), 'utf8');
+  const script = await readFile(new URL('js/admin.js', root), 'utf8');
   assert.match(server, /wc_admin_v2/);
   assert.match(server, /admin_v2_sessions/);
   assert.match(server, /projects\.view/);
