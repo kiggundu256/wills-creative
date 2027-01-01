@@ -51,7 +51,7 @@ jobs:
           if (!accountId || !apiToken || !email || !password || !databaseId) {
             throw new Error('A required GitHub secret or the configured D1 database ID is missing.');
           }
-          if (!/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 14) {
+          if (!/^\\S+@\\S+\\.\\S+$/.test(email) || password.length < 14 || password.length > 200) {
             throw new Error('Owner email is invalid or password is shorter than 14 characters.');
           }
           if (!['bootstrap', 'recover'].includes(operation)) {
