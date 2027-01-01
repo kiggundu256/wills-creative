@@ -26,6 +26,8 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const a=require('./npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, 'direct='+v.isDirect, 'fix='+JSON.stringify(v.fixAvailable)); console.log('Totals:', JSON.stringify(a.metadata?.vulnerabilities||{}))"
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Validate D1 migrations against a local database
         run: npx wrangler d1 migrations apply wills-creative-db --local
       - name: Check JavaScript syntax
