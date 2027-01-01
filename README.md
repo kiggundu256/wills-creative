@@ -75,6 +75,23 @@ The repository intentionally does **not** contain a fabricated D1 database ID. B
 - Project and social media URLs are restricted to HTTPS before storage.
 - `.dev.vars`, environment files and generated local directories are excluded from Git.
 
+## Multi-administrator system (staged rollout)
+
+The new multi-administrator portal is being developed on `feature/multi-admin-login`. It adds Owner, Admin and Editor roles, permission-scoped access to the existing content dashboard, account suspension, password changes, one-time password recovery links and audit records.
+
+The new system is intentionally isolated from production until it has passed testing. Its D1 schema is in `migrations/0003_admin_v2.sql`; do not apply this migration to the production database until the rollout is explicitly approved.
+
+### Cloudflare-native password recovery
+
+Password recovery uses the Cloudflare Email Service Workers binding named `EMAIL` (configured under `send_email` in `wrangler.jsonc`). It does not use Google or an external email API.
+
+Required Worker variables/secrets at rollout:
+- `ADMIN_PUBLIC_URL`: the canonical HTTPS website URL.
+- `ADMIN_EMAIL_FROM`: an address on a domain onboarded for Cloudflare Email Sending.
+- `ADMIN_V2_SETUP_TOKEN`: a long, random one-time Owner bootstrap secret; remove it immediately after Owner creation.
+
+Cloudflare Workers Free can send only to verified destination addresses. Each administrator address that must receive recovery messages needs to be verified in Cloudflare. Sending to arbitrary recipients requires Workers Paid. Do not upgrade the plan or incur charges without explicit approval.
+
 ## Content still required before public launch
 
 - Add the agency's real email, phone, WhatsApp number, location and social profile URLs in dashboard settings.
