@@ -18,6 +18,7 @@ try {
 }
 
 if (authenticated) {
+  try { const access = await api('/api/v2/admin/auth/me'); if (access.admin.role === 'owner') $('#admin-management-link').hidden = false; } catch { /* Legacy administrator session. */ }
   const tabs = ['overview', 'projects', 'services', 'enquiries', 'settings'];
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
     document.querySelectorAll('[data-tab]').forEach(item => item.classList.toggle('active', item === button));
