@@ -240,7 +240,7 @@ export function registerAdminV2(app, env, db) {
     if (status === 'suspended') await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id).run();
     if (Array.isArray(req.body?.permissions)) {
       await db.prepare('DELETE FROM admin_user_permissions WHERE admin_id=?').bind(id).run();
-      for (const permission of [...new Set(req.body.permissions)].filter(x=>ALL_PERMISSIONS.includes(x) && !['admins.manage','security.view'].includes(x))) {
+      for (const permission of [...new Set(req.body.permissions)].filter(x=>ALL_PERMISSIONS.includes(x) && !['admins.view','admins.manage','security.view'].includes(x))) {
         await db.prepare('INSERT INTO admin_user_permissions(admin_id,permission) VALUES(?,?)').bind(id,permission).run();
       }
     }
