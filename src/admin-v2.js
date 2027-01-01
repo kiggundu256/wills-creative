@@ -1,6 +1,5 @@
 // Browser cookies are commonly capped at 400 days; refresh this persistent cookie on authenticated activity.
 const SESSION_COOKIE_SECONDS = 400 * 24 * 60 * 60;
-const RESET_SECONDS = 60 * 30;
 const COOKIE = 'wc_admin_v2';
 const ALL_PERMISSIONS = [
   'dashboard.view', 'projects.view', 'projects.manage', 'services.manage',
