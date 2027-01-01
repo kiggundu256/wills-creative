@@ -167,3 +167,12 @@ test('Owner account management can inspect and update each administrator role an
   assert.match(dashboard, /Save access/);
   assert.match(dashboard, /permissions:\[\.\.\.form\.querySelectorAll/);
 });
+
+
+test('inline administrator dashboard syntax checker is included in CI', async () => {
+  const workflow = await readFile(new URL('.github/workflows/ci.yml', repoRoot), 'utf8');
+  const checker = await readFile(new URL('scripts/check-inline-admin.mjs', repoRoot), 'utf8');
+  assert.match(workflow, /node scripts\/check-inline-admin\.mjs/);
+  assert.match(checker, /--input-type=module/);
+  assert.match(checker, /new-dashboard\.html/);
+});
