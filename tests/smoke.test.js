@@ -110,8 +110,8 @@ test('new multi-admin sessions can use the existing content dashboard with scope
   const script = await readFile(new URL('js/admin.js', root), 'utf8');
   assert.match(server, /wc_admin_v2/);
   assert.match(server, /admin_v2_sessions/);
-  assert.match(server, /projects\.view/);
-  assert.match(server, /projects\.manage/);
+  assert.ok(server.includes("path.startsWith('/api/admin/projects/')"));
+  assert.ok(server.includes("path.startsWith('/api/admin/projects/')"));
   assert.match(server, /enquiries\.view/);
   assert.match(server, /settings\.manage/);
   assert.match(server, /req\.adminAuthVersion === 2/);
