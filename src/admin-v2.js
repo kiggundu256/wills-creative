@@ -210,7 +210,7 @@ export function registerAdminV2(app, env, db) {
     const name = clean(req.body?.name, 100), email = clean(req.body?.email, 160).toLowerCase();
     const role = ['admin','editor'].includes(req.body?.role) ? req.body.role : '';
     const password = String(req.body?.temporaryPassword || '');
-    const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions)].filter(x => ALL_PERMISSIONS.includes(x) && !['admins.manage','security.view'].includes(x)) : [];
+    const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions)].filter(x => ALL_PERMISSIONS.includes(x) && !['admins.view','admins.manage','security.view'].includes(x)) : [];
     if (!name || !/^\S+@\S+\.\S+$/.test(email) || !role || password.length < 12) return fail(res, 400, 'Provide a name, valid email, Admin or Editor role, and a temporary password of at least 12 characters.');
     try {
       const statements = [
