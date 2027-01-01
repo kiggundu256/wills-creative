@@ -54,7 +54,7 @@ async function loadAdmins(){
    for(const [value,label] of [['admin','Admin'],['editor','Editor'],['owner','Owner']]){const option=document.createElement('option');option.value=value;option.textContent=label;role.append(option);}
    role.value=admin.role;roleLabel.append(role);form.append(roleLabel);
    const grants=document.createElement('div');grants.className='permissions';
-   for(const permission of permissions.filter(p=>!['admins.manage','security.view'].includes(p))){
+   for(const permission of permissions.filter(p=>!['admins.view','admins.manage','security.view'].includes(p))){
     const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.name='permissions';input.value=permission;input.checked=(admin.permissions||[]).includes(permission);label.append(input,document.createTextNode(' '+labels[permission]));grants.append(label);
    }
    form.append(grants);
