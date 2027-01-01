@@ -83,16 +83,18 @@ The new multi-administrator portal is being developed on `feature/multi-admin-lo
 
 The new system is intentionally isolated from production until it has passed testing. Its D1 schema is in `migrations/0003_admin_v2.sql`, followed by `migrations/0004_persistent_admin_sessions.sql`; do not apply these migrations to the production database until the rollout is explicitly approved.
 
-### Cloudflare-native password recovery
+### Recovery and cost controls
 
-Password recovery uses the Cloudflare Email Service Workers binding named `EMAIL` (configured under `send_email` in `wrangler.jsonc`). It does not use Google or an external email API.
+Email-based password recovery is intentionally disabled; the Worker has no email-sending binding and requires no custom email domain. An Owner can reset another administrator's temporary password in the dashboard. That action revokes all of the administrator's sessions and requires a password change at the next sign-in.
 
-Required Worker variables/secrets at rollout:
-- `ADMIN_PUBLIC_URL`: the canonical HTTPS website URL.
-- `ADMIN_EMAIL_FROM`: an address on a domain onboarded for Cloudflare Email Sending.
-- `ADMIN_V2_SETUP_TOKEN`: a long, random one-time Owner bootstrap secret; remove it immediately after Owner creation.
+For Owner-account recovery, the manual GitHub Actions workflow **Bootstrap or Recover Wills Creative Owner** can create the first Owner or recover an existing Owner. Configure these repository Actions secrets first:
+- `CLOUDFLARE_API_TOKEN` with D1 Edit permission.
+- `CLOUDFLARE_ACCOUNT_ID`.
+- `WC_ADMIN_EMAIL`.
+- `WC_ADMIN_PASSWORD` (at least 14 characters and no more than 200).
+- `WC_ADMIN_NAME` (optional).
 
-Cloudflare Workers Free can send only to verified destination addresses. Each administrator address that must receive recovery messages needs to be verified in Cloudflare. Sending to arbitrary recipients requires Workers Paid. Do not upgrade the plan or incur charges without explicit approval.
+The workflow reads the D1 database ID from `wrangler.jsonc`. Recovery revokes all Owner sessions and forces a password change at next sign-in. It does not deploy the Worker, upgrade a plan or use a paid email service. Run it only after the v2 D1 migrations have been applied.
 
 ## Content still required before public launch
 
