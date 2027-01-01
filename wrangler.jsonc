@@ -20,11 +20,5 @@
       "database_id": "479ae154-37fa-4d27-b4b3-b8af3e5c12e1",
       "migrations_dir": "migrations"
     }
-  ],
-  "send_email": [
-    {
-      "name": "EMAIL",
-      "remote": true
-    }
   ]
 }
