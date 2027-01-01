@@ -83,6 +83,7 @@ export function registerAdminV2(app, env, db) {
   };
   const permitted = permission => async (req, res, next) => {
     if (req.adminV2.role === 'owner') return next();
+    if (permission === 'admins.manage') return fail(res, 403, 'Only the Owner can manage administrator accounts.');
     const row = await db.prepare('SELECT 1 AS allowed FROM admin_user_permissions WHERE admin_id=? AND permission=?')
       .bind(req.adminV2.id, permission).first();
     if (!row) return fail(res, 403, 'You do not have permission to perform this action.');
@@ -149,6 +150,11 @@ export function registerAdminV2(app, env, db) {
   });
   app.post('/api/v2/admin/auth/forgot-password', async (req, res) => {
     const email = clean(req.body?.email, 160).toLowerCase();
+    const ip = clean(req.headers['cf-connecting-ip'] || 'unknown', 80);
+    const now = Math.floor(Date.now()/1000);
+    const recent = await db.prepare('SELECT COUNT(*) AS count FROM admin_recovery_attempts WHERE ip=? AND attempted_at>?').bind(ip,now-900).first();
+    if (recent.count >= 5) return fail(res,429,'Too many recovery requests. Try again in 15 minutes.');
+    await db.prepare('INSERT INTO admin_recovery_attempts(ip,attempted_at) VALUES(?,?)').bind(ip,now).run();
     const generic = 'If an active administrator account matches that email, a recovery link will be sent.';
     const admin = await db.prepare("SELECT id,email FROM admin_users WHERE email=? AND status='active'").bind(email).first();
     if (admin) {
@@ -158,7 +164,7 @@ export function registerAdminV2(app, env, db) {
         .bind(await hashToken(token), admin.id, now + RESET_SECONDS).run();
       const base = clean(env.ADMIN_PUBLIC_URL, 300).replace(/\/$/, '');
       try { await sendRecoveryEmail(env, admin.email, `${base}/admin/new-reset-password.html?token=${token}`); }
-      catch { return fail(res, 503, 'Password recovery email is temporarily unavailable. Contact the system owner.'); }
+      catch (error) { console.error('Administrator recovery email delivery failed:', error); }
       await audit(db, null, admin.id, 'password.reset_requested');
     }
     res.json({ ok: true, message: generic });
