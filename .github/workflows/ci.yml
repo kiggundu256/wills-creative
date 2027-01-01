@@ -22,6 +22,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Validate D1 migrations against a local database
+        run: npx wrangler d1 migrations apply wills-creative-db --local
       - name: Check JavaScript syntax
         run: |
           node --check src/index.js
