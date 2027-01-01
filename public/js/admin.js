@@ -17,8 +17,17 @@ try {
   location.replace('/admin/login.html');
 }
 
+let mustChangePassword = false;
 if (authenticated) {
-  try { const access = await api('/api/v2/admin/auth/me'); if (access.admin.role === 'owner') $('#admin-management-link').hidden = false; } catch { /* Legacy administrator session. */ }
+  try {
+    const access = await api('/api/v2/admin/auth/me');
+    mustChangePassword = !!access.admin.must_change_password;
+    if (access.admin.role === 'owner' && !mustChangePassword) $('#admin-management-link').hidden = false;
+  } catch { /* Legacy administrator session. */ }
+  if (mustChangePassword) location.replace('/admin/new-dashboard.html');
+}
+
+if (authenticated && !mustChangePassword) {
   const tabs = ['overview', 'projects', 'services', 'enquiries', 'settings'];
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
     document.querySelectorAll('[data-tab]').forEach(item => item.classList.toggle('active', item === button));
