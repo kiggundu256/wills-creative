@@ -27,15 +27,6 @@ CREATE TABLE IF NOT EXISTS admin_v2_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_admin_v2_sessions_expiry ON admin_v2_sessions(expires_at);
 
-CREATE TABLE IF NOT EXISTS admin_password_resets (
-  token_hash TEXT PRIMARY KEY,
-  admin_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
-  expires_at INTEGER NOT NULL,
-  used_at INTEGER,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS idx_admin_password_resets_admin ON admin_password_resets(admin_id, expires_at);
-
 CREATE TABLE IF NOT EXISTS admin_audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id INTEGER REFERENCES admin_users(id) ON DELETE SET NULL,
@@ -46,9 +37,3 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created ON admin_audit_logs(created_at);
 
-CREATE TABLE IF NOT EXISTS admin_recovery_attempts (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ip TEXT NOT NULL,
-  attempted_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_admin_recovery_ip_time ON admin_recovery_attempts(ip, attempted_at);
