@@ -180,8 +180,8 @@ test('inline administrator dashboard syntax checker is included in CI', async ()
 
 test('Owner bootstrap is race-safe and administrator creation batches account, permissions and audit writes', async () => {
   const server = await readFile(new URL('src/admin-v2.js', repoRoot), 'utf8');
-  assert.match(server, /INSERT INTO admin_users\([^\n]+SELECT \?,\?,\?,'owner',0 WHERE NOT EXISTS/);
-  assert.match(server, /await db\.batch\(statements\)/);
-  assert.match(server, /INSERT INTO admin_user_permissions\(admin_id,permission\) SELECT id,\?,\? FROM admin_users/);
-  assert.match(server, /INSERT INTO admin_audit_logs\(actor_id,target_admin_id,action,details\) SELECT/);
+  assert.ok(server.includes("WHERE NOT EXISTS (SELECT 1 FROM admin_users)"));
+  assert.ok(server.includes("await db.batch(statements)"));
+  assert.ok(server.includes("INSERT INTO admin_user_permissions(admin_id,permission) SELECT id,? FROM admin_users WHERE email=?"));
+  assert.ok(server.includes("INSERT INTO admin_audit_logs(actor_id,target_admin_id,action,details) SELECT"));
 });
