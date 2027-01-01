@@ -1,6 +1,7 @@
 import express from 'express';
 import { env } from 'cloudflare:workers';
 import { httpServerHandler } from 'cloudflare:node';
+import { registerAdminV2 } from './admin-v2.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -208,6 +209,8 @@ app.put('/api/admin/services/:id', requireAdmin, async (req,res) => {
   const result=await db().prepare('UPDATE services SET title=?,summary=?,details=?,published=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(title,summary,details,published,Number(req.params.id)).run();
   if(!result.meta.changes) return jsonError(res,404,'Service not found.');res.json({ok:true});
 });
+
+registerAdminV2(app, env, db());
 
 app.use('/api', (_req,res) => jsonError(res,404,'API endpoint not found.'));
 app.use((err,_req,res,_next) => { console.error('API error',err); jsonError(res,500,'An unexpected error occurred.'); });
