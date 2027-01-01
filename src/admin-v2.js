@@ -229,6 +229,17 @@ export function registerAdminV2(app, env, db) {
       res.status(201).json({ok:true,id:created.id});
     } catch { fail(res,409,'Could not create administrator. Check that the email is not already registered.'); }
   });
+  app.post('/api/v2/admin/users/:id/revoke-sessions', authenticated, permitted('admins.manage'), async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return fail(res, 400, 'Invalid administrator account.');
+    if (id === req.adminV2.id) return fail(res, 400, 'Use Log out to end your own current session.');
+    const target = await db.prepare('SELECT id FROM admin_users WHERE id=?').bind(id).first();
+    if (!target) return fail(res, 404, 'Administrator not found.');
+    const result = await db.prepare('DELETE FROM admin_v2_sessions WHERE admin_id=?').bind(id).run();
+    await audit(db, req.adminV2.id, id, 'admin.sessions_revoked', { count: result.meta.changes || 0 });
+    res.json({ ok: true, revoked: result.meta.changes || 0 });
+  });
+
   app.patch('/api/v2/admin/users/:id', authenticated, permitted('admins.manage'), async (req, res) => {
     const id = Number(req.params.id), target = await db.prepare('SELECT id,role,status FROM admin_users WHERE id=?').bind(id).first();
     if (!target) return fail(res,404,'Administrator not found.');
